@@ -199,3 +199,26 @@ test('the summit cairn rests on the slope with no gaps between stones', async ()
     expect(bounds[i].max.y).toBeGreaterThan(bounds[i - 1].max.y);
   }
 });
+
+test('the summit flag and pole clear the hiker on screen and meet the terrain', async () => {
+  setReducedMotion(true);
+  mount();
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'Explore The next chapter' }));
+  frame();
+  const scene = gpu.lastScene;
+  scene.updateMatrixWorld(true);
+  const summit = scene.getObjectByName('Summit cairn').parent;
+  const pole = summit.getObjectsByProperty('isMesh', true).find(m => m.geometry.type === 'CylinderGeometry');
+  const flag = summit.getObjectsByProperty('isMesh', true).find(m => m.geometry.type === 'PlaneGeometry');
+  const screenBounds = object => new Box3().setFromObject(object, true)
+    .applyMatrix4(gpu.camera.matrixWorldInverse).applyMatrix4(gpu.camera.projectionMatrix);
+  const hiker = screenBounds(scene.getObjectByName('Uphill hiker'));
+  for (const part of [pole, flag]) {
+    expect(screenBounds(part).min.x).toBeGreaterThan(hiker.max.x);
+  }
+  const center = pole.getWorldPosition(new Vector3());
+  const down = new Raycaster(center, new Vector3(0, -1, 0));
+  const ground = down.intersectObject(scene.getObjectByName('Mountain surface'), false)[0].point.y;
+  expect(new Box3().setFromObject(pole, true).min.y).toBeLessThanOrEqual(ground);
+});

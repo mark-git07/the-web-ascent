@@ -203,17 +203,27 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   barrel(.195,.02,.854,graphite);
   const glass=material('#5bc3db',{emissive:'#246b91',emissiveIntensity:.5,roughness:.15,metalness:.18});
   barrel(.166,.012,.868,glass).name='Telescope objective';
-  const summit=station(4);cylinder(.023,1.5,wood,summit,0,.75,0);
-  const flagGeometry=new THREE.PlaneGeometry(.58,.33,9,3),flag=mesh(flagGeometry,material('#d98b52',{side:THREE.DoubleSide}),summit);flag.position.set(.29,1.22,0);
+  const summit=station(4);
+  // Each summit prop sits at its own height on the sloping terrain.
+  function placeOnSummit(name,x,z){
+    const group=new THREE.Group();
+    group.name=name;
+    const above=summit.localToWorld(new THREE.Vector3(x,1,z));
+    const [ground]=new THREE.Raycaster(above,new THREE.Vector3(0,-1,0)).intersectObject(terrain,false);
+    const groundY=ground?.point.y??heightAt(above.x,above.z);
+    group.position.set(x,groundY-summit.position.y,z);
+    summit.add(group);
+    return group;
+  }
+
+  const flagStand=placeOnSummit('Summit flag',.66,-.36);
+  const pole=cylinder(.023,1.5,wood,flagStand,0,.71,0);
+  const flagGeometry=new THREE.PlaneGeometry(.58,.33,9,3),flag=mesh(flagGeometry,material('#d98b52',{side:THREE.DoubleSide}),flagStand);flag.position.set(.29,1.22,0);
   const flagBase=Float32Array.from(flagGeometry.attributes.position.array);
-  // Sample the sloped mesh beneath the cairn, downhill from the flag.
-  const cairn=new THREE.Group();
-  cairn.name='Summit cairn';
-  summit.add(cairn);
-  const above=summit.localToWorld(new THREE.Vector3(.30,1,.12));
-  const [ground]=new THREE.Raycaster(above,new THREE.Vector3(0,-1,0)).intersectObject(terrain,false);
-  const groundY=ground?.point.y??heightAt(above.x,above.z);
-  cairn.position.set(.30,groundY-summit.position.y,.12);
+  // The outer edge of the cloth extends past the summit's original hit area.
+  pole.userData.station=flag.userData.station=4;
+  hitObjects.push(pole,flag);
+  const cairn=placeOnSummit('Summit cairn',.30,.12);
   let base=-.05; // Embed the bottom rock and let adjacent facets overlap slightly.
   for(let i=0;i<5;i++){
     const radius=.12-i*.013,halfHeight=.85*radius;
