@@ -1,0 +1,28 @@
+{
+  "project_id": "appgprj_6b13c5fc851c8191945375d35db58604",
+  "commit_sha": "96388a750ae47c8c9b168aad6de07118064c9f14",
+  "archive": "/Users/marklyndoncarriaga/Documents/ChatGPT/Interactive Portfolio/output/mountain-world-size-only.tar.gz",
+  "deployment": {
+    "id": "appgdep_6b18cafb2a548191b8e9edd660429c00",
+    "project_id": "appgprj_6b13c5fc851c8191945375d35db58604",
+    "title": "The Ascent — Interactive Mountain Portfolio",
+    "version_id": "appgprj_6b13c5fc851c8191945375d35db58604~appgver_aef794ca6a748191a6fabf5b3cc934ae",
+    "type": "publish",
+    "status": "succeeded",
+    "url": "https://the-ascent-mountain-portfolio.objectbright-7254.chatgpt.site",
+    "has_mcp": false,
+    "screenshot_asset_pointer": null,
+    "provider_deployment_id": "release---6b18b5a8e970819183079fc692c415d8",
+    "failure_message": null,
+    "env_set_revision": 0,
+    "updated_at": "2026-12-09T03:29:11.877348+00:00"
+  },
+  "verification": {
+    "tests": 22,
+    "failures": 0,
+    "restored_from": "a7686e6913712c70ea7aafedc523b0401e48a963",
+    "retained": "85% hiker sizing and scale-aware grounding",
+    "browser": "Restored overview and smaller walking hiker verified; no errors or warnings.",
+    "audience": "owner-private"
+  }
+}

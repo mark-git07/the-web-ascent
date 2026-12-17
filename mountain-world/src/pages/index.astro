@@ -1,0 +1,33 @@
+---
+import PageLayout from '../layouts/PageLayout.astro';
+import IconDefs from '../components/IconDefs.astro';
+import Header from '../components/Header.astro';
+import MountainScene from '../components/MountainScene.astro';
+import Story from '../components/Story.astro';
+import TrailNavigation from '../components/TrailNavigation.astro';
+import DetailsDialog from '../components/DetailsDialog.astro';
+import '../styles.css';
+---
+
+<PageLayout>
+  <IconDefs />
+  <a href="#story" class="skip-link">Skip to portfolio content</a>
+  <Header />
+  <main id="experience">
+    <MountainScene />
+    <Story />
+  </main>
+  <TrailNavigation />
+  <DetailsDialog />
+  <div class="sr-only" role="status" aria-live="polite" id="announcement"></div>
+  <nav class="demo-note" aria-label="Portfolio reading">
+    <span class="concept-label">PORTFOLIO CONCEPT</span>
+    <a href="/about/">About</a>
+    <a href="/projects/">Read case studies</a>
+    <a href="/contact/">Contact</a>
+  </nav>
+  <script>
+    import { mountPortfolio } from '../lib/portfolio.js';
+    mountPortfolio();
+  </script>
+</PageLayout>

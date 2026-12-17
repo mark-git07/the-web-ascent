@@ -1,0 +1,40 @@
+{
+  "project_id": "appgprj_6b13c5fc851c8191945375d35db58604",
+  "checkout_path": "/Users/marklyndoncarriaga/Documents/ChatGPT/Interactive Portfolio/mountain-world",
+  "commit_sha": "59eabba8be4f9de7ab431090d152f919c3a00542",
+  "archive": "/Users/marklyndoncarriaga/Documents/ChatGPT/Interactive Portfolio/output/mountain-world-middle-fold.tar.gz",
+  "deployment": {
+    "id": "appgdep_6b1a0f57d51481919fbd6cf09e7fb546",
+    "project_id": "appgprj_6b13c5fc851c8191945375d35db58604",
+    "title": "The Ascent — Interactive Mountain Portfolio",
+    "version_id": "appgprj_6b13c5fc851c8191945375d35db58604~appgver_bcef74109a9481919b38701ebd716c1e",
+    "type": "publish",
+    "status": "succeeded",
+    "url": "https://the-ascent-mountain-portfolio.objectbright-7254.chatgpt.site",
+    "has_mcp": false,
+    "screenshot_asset_pointer": null,
+    "provider_deployment_id": "release---6b18b5a8e970819183079fc692c415d8",
+    "failure_message": null,
+    "env_set_revision": 0,
+    "updated_at": "2026-12-10T02:33:08.353692+00:00"
+  },
+  "verification": {
+    "tests": 34,
+    "visual": [
+      "before/after at matching walking poses",
+      "centered fold and shorter silhouette",
+      "portfolio overview"
+    ],
+    "review": "No actionable code findings; finite fixed-length joints and continuous contacts.",
+    "visibleFrontLength": {
+      "before": 0.67,
+      "after": 0.57,
+      "reductionPercent": 14.925373134328368
+    },
+    "frontSegments": [
+      0.285,
+      0.285
+    ],
+    "chestAttachment": "Lowered inside the chest to retain the body posture."
+  }
+}

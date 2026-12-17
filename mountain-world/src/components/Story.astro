@@ -1,0 +1,27 @@
+---
+import Icon from './Icon.astro';
+import { chapters } from '../lib/content.js';
+
+const links = { camp: '#about', about: '/about/', work: '/projects/', beyond: '/about/#interests', contact: '/contact/' };
+---
+<div id="story" tabindex="-1">
+  {chapters.map(chapter => (
+    <section id={chapter.id} class="story" aria-labelledby={`title-${chapter.id}`}>
+      <div class="eyebrow"><span class="tiny-line"></span>{chapter.kicker}</div>
+      {chapter.id === 'camp'
+        ? <h1 id="title-camp">Take the <br /><em>scenic route.</em></h1>
+        : <h2 id={`title-${chapter.id}`}>{chapter.title}</h2>}
+      <p>{chapter.body}</p>
+      <a class="primary-button reading-action" href={links[chapter.id]}>{chapter.action}</a>
+      <button class="primary-button" data-action={chapter.id}>{chapter.action}</button>
+      {chapter.id === 'camp' ? (
+        <div class="story-footnote">
+          <img src="/assets/hiker.png" alt="The original hiker illustration, wearing a blue jacket and navy pants" />
+          <span>A fresh perspective.<br />A trail of possibilities.</span>
+        </div>
+      ) : (
+        <div class="chapter-caption"><Icon name="pin" /><span>{chapter.label}</span></div>
+      )}
+    </section>
+  ))}
+</div>

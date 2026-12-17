@@ -1,0 +1,38 @@
+{
+  "project_id": "appgprj_6b13c5fc851c8191945375d35db58604",
+  "checkout_path": "/Users/marklyndoncarriaga/Documents/ChatGPT/Interactive Portfolio/mountain-world",
+  "commit_sha": "be95cb9af6262cdd77230eee727556d92f8a276a",
+  "archive": "/Users/marklyndoncarriaga/Documents/ChatGPT/Interactive Portfolio/output/mountain-world-back-legs.tar.gz",
+  "deployment": {
+    "id": "appgdep_6b1a150e295c819197d417ad73840cb9",
+    "project_id": "appgprj_6b13c5fc851c8191945375d35db58604",
+    "title": "The Ascent — Interactive Mountain Portfolio",
+    "version_id": "appgprj_6b13c5fc851c8191945375d35db58604~appgver_e72f4980dc048191912a57ef86155c45",
+    "type": "publish",
+    "status": "succeeded",
+    "url": "https://the-ascent-mountain-portfolio.objectbright-7254.chatgpt.site",
+    "has_mcp": false,
+    "screenshot_asset_pointer": null,
+    "provider_deployment_id": "release---6b18b5a8e970819183079fc692c415d8",
+    "failure_message": null,
+    "env_set_revision": 0,
+    "updated_at": "2026-12-10T02:57:30.919486+00:00"
+  },
+  "verification": {
+    "tests": 35,
+    "visual": [
+      "side-by-side hind-leg comparison",
+      "walking poses",
+      "mountain overview"
+    ],
+    "review": "No actionable findings; 45000 poses across 7.2 hours preserve finite fixed-length joints, forward thigh/backward hock, smooth acceleration, grounding and lifecycle.",
+    "reference": "User-provided hind-leg photograph",
+    "changes": [
+      "fuller upper thigh",
+      "articulated forward stifle and backward hock",
+      "slender lower cannon and pastern",
+      "compact terrain-aligned cloven rear hooves",
+      "subtle gait-coupled thigh swing"
+    ]
+  }
+}

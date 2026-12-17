@@ -1,0 +1,25 @@
+---
+import { chapters } from '../lib/content.js';
+import Icon from './Icon.astro';
+---
+<footer class="trail-footer">
+  <div class="trail-intro"><Icon name="pin" /><span>YOUR JOURNEY<span id="chapter-current">{chapters[0].label}</span></span></div>
+  <div class="trail-controls">
+    <div class="trail-line"><span id="trail-fill"></span></div>
+    <nav id="chapter-nav" class="chapter-nav" aria-label="Trail chapters">
+      {chapters.map((chapter, index) => (
+        <button data-chapter={chapter.id} data-progress={chapter.progress}
+          aria-label={`Explore ${chapter.label}`} aria-current={index === 0 ? 'step' : undefined}>
+          {chapter.label}
+        </button>
+      ))}
+    </nav>
+    <label for="trail-slider" class="sr-only">Position along the trail</label>
+    <input id="trail-slider" class="trail-slider" type="range" min="0" max="1000" value="0"
+      aria-valuetext={`${chapters[0].label}, 0 percent along the trail`} />
+  </div>
+  <div class="trail-steps">
+    <button id="previous-stop" class="icon-button" aria-label="Previous chapter" disabled><Icon name="left" /></button>
+    <button id="next-stop" class="icon-button" aria-label="Next chapter"><Icon name="right" /></button>
+  </div>
+</footer>

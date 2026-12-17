@@ -1,0 +1,21 @@
+---
+import { chapters } from '../lib/content.js';
+import Icon from './Icon.astro';
+---
+<div class="sky-glow" aria-hidden="true"></div>
+<div id="world-viewport" class="world-viewport lite">
+  <canvas id="world" tabindex="-1" aria-label="Interactive green mountain landscape with a hiker walking uphill, deer and birds. Drag to explore, or use the trail chapter controls."></canvas>
+  <div id="hotspots" class="hotspots" aria-label="Landmarks">
+    {chapters.map(chapter => (
+      <button class="hotspot" hidden data-open={chapter.id} aria-label={`Open ${chapter.label} landmark`}>{chapter.label}</button>
+    ))}
+  </div>
+  <img class="fallback-landscape" src="/assets/mountain-fallback.png" alt="A green mountain landscape with a winding trail and a hiker" />
+</div>
+<div class="compass" aria-hidden="true"><span>N</span><div id="compass-needle"></div><span class="compass-label">FIND YOUR WAY</span></div>
+<div class="world-meta">
+  <span class="weather-icon">☀</span><span id="world-time">A good day to explore</span>
+  <span class="meta-divider"></span><span>Take your time.</span>
+</div>
+<div class="world-hint" id="world-hint"><Icon name="hand" /><span>Drag or scroll to explore</span></div>
+<div class="loading-status" id="loading-status" role="status" hidden>Preparing the trail…</div>

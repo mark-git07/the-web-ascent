@@ -1,0 +1,82 @@
+import { fireEvent, screen, within, waitFor } from '@testing-library/dom';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { mount } from './setup.js';
+import { sampleTrail } from '../../src/lib/core.js';
+
+// JSDOM has no GPU. Keep the actual scene, gait, and geometry code; replace only
+// the WebGL boundary and browser layout/frame APIs with observable resources.
+const gpu=vi.hoisted(()=>({active:new Set(),fail:false,lastScene:null}));
+vi.mock('../../src/scene/vendor/three.module.js',async importOriginal=>{
+  const three=await importOriginal();
+  return {...three,WebGLRenderer:class {
+    constructor(){if(gpu.fail)throw new Error('WebGL unavailable');this.shadowMap={};gpu.active.add(this);}
+    setPixelRatio(){}
+    setSize(){}
+    render(scene){gpu.lastScene=scene;}
+    dispose(){gpu.active.delete(this);}
+  }};
+});
+let frames,observers,nextFrame;
+beforeEach(()=>{
+  window.history.replaceState({},'','/');gpu.fail=false;gpu.lastScene=null;
+  frames=new Map();observers=new Set();nextFrame=0;
+  vi.stubGlobal('requestAnimationFrame',callback=>{frames.set(++nextFrame,callback);return nextFrame;});
+  vi.stubGlobal('cancelAnimationFrame',id=>frames.delete(id));
+  vi.stubGlobal('ResizeObserver',class {
+    observe(){observers.add(this);}
+    disconnect(){observers.delete(this);}
+  });
+  vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockImplementation(()=>({x:0,y:0,left:0,top:0,right:1000,bottom:600,width:1000,height:600}));
+});
+afterEach(()=>{vi.unstubAllGlobals();});
+async function ready(){await waitFor(()=>expect(document.querySelector('#loading-status').hidden).toBe(true));expect(gpu.active.size).toBe(1);}
+function frame(){const pending=[...frames.values()];frames.clear();for(const callback of pending)callback(performance.now()+16);}
+function pageEvent(type,persisted){const event=new Event(type);Object.defineProperty(event,'persisted',{value:persisted});fireEvent(window,event);}
+
+test('The Astro homepage owns one scene and navigation does not replace its resources',async()=>{
+  const view=mount();await ready();const resource=[...gpu.active][0];
+  fireEvent.click(screen.getByRole('button',{name:'Explore The work',exact:true}));frame();
+  expect(screen.getByRole('slider').value).toBe('480');
+  expect(gpu.active.has(resource)).toBe(true);expect(gpu.active.size).toBe(1);
+  expect(gpu.lastScene.getObjectByName('Uphill hiker')).toBeTruthy();
+  view.unmount();expect(gpu.active.size).toBe(0);expect(frames.size).toBe(0);expect(observers.size).toBe(0);
+});
+test('navigation and theme changes made during loading reach the real scene',async()=>{
+  const view=mount();
+  fireEvent.click(screen.getByRole('button',{name:'Explore The work',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Switch to night'}));
+  await ready();frame();
+  const hiker=gpu.lastScene.getObjectByName('Uphill hiker'),position=sampleTrail(.48);
+  expect(hiker.position.x).toBeCloseTo(position.x,5);expect(hiker.position.z).toBeCloseTo(position.z,5);
+  expect(gpu.lastScene.fog.color.getHexString()).toBe('163337');
+  view.unmount();expect(gpu.active.size).toBe(0);
+});
+test('unmount during the async scene import leaves no GPU or frame resources',async()=>{
+  const view=mount();view.unmount();
+  await import('../../src/scene/world.js');
+  expect(gpu.active.size).toBe(0);expect(frames.size).toBe(0);expect(observers.size).toBe(0);
+});
+test('context loss releases the scene and keeps chapter navigation usable',async()=>{
+  const view=mount();await ready();
+  fireEvent(document.querySelector('canvas'),new Event('webglcontextlost',{cancelable:true}));
+  expect(gpu.active.size).toBe(0);expect(frames.size).toBe(0);expect(observers.size).toBe(0);
+  expect(screen.getByAltText('A green mountain landscape with a winding trail and a hiker').hidden).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Explore The work',exact:true}));
+  expect(screen.getByRole('heading',{name:'Built with a little intention.'}).textContent).toBe('Built with a little intention.');view.unmount();
+});
+test('a failed WebGL initialization falls back to usable portfolio content',async()=>{
+  gpu.fail=true;const warning=vi.spyOn(console,'warn').mockImplementation(()=>{}),view=mount();
+  await waitFor(()=>expect(document.querySelector('#announcement').textContent).toContain('unavailable'));
+  expect(screen.getByAltText('A green mountain landscape with a winding trail and a hiker').hidden).toBe(false);
+  expect(gpu.active.size).toBe(0);expect(frames.size).toBe(0);
+  fireEvent.click(screen.getByRole('button',{name:'Contact',exact:true}));
+  expect(screen.getByRole('dialog').open).toBe(true);expect(within(screen.getByRole('dialog')).getByRole('heading').textContent).toBe('The next chapter starts here.');
+  view.unmount();warning.mockRestore();
+});
+test('back-forward cache preserves the scene, while leaving the page frees it',async()=>{
+  const view=mount();await ready();const resource=[...gpu.active][0];
+  pageEvent('pagehide',true);pageEvent('pageshow',true);
+  expect(gpu.active.has(resource)).toBe(true);expect(gpu.active.size).toBe(1);
+  pageEvent('pagehide',false);expect(gpu.active.size).toBe(0);expect(frames.size).toBe(0);expect(observers.size).toBe(0);
+  view.unmount();
+});

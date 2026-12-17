@@ -1,0 +1,29 @@
+---
+import ReadingLayout from '../../layouts/ReadingLayout.astro';
+import ProjectArtwork from '../../components/ProjectArtwork.astro';
+import { projects } from '../../lib/content.js';
+---
+
+<ReadingLayout
+  title="Projects and case studies | The Ascent"
+  description="Explore the projects, ideas, and design approaches from The Ascent portfolio."
+>
+  <header class="reading-intro">
+    <p class="reading-eyebrow">SELECTED WORK</p>
+    <h1>A few things from the workbench.</h1>
+    <p class="reading-lead">Useful tools. Thoughtful interfaces. Take a closer look at the ideas and design choices behind the work.</p>
+  </header>
+  <div class="reading-projects">
+    {projects.map(project => (
+      <article class="reading-card">
+        <ProjectArtwork color={project.color} />
+        <div class="reading-card-copy">
+          <p class="reading-eyebrow">{project.tag}</p>
+          <h2><a href={`/projects/${project.id}/`}>{project.name}<span class="reading-card-link">Read case study</span></a></h2>
+          <p>{project.description}</p>
+          {project.sample && <p class="reading-sample">Sample project · Concept study</p>}
+        </div>
+      </article>
+    ))}
+  </div>
+</ReadingLayout>

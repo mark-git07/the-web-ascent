@@ -1,0 +1,18 @@
+---
+import Icon from './Icon.astro';
+---
+<header class="site-header">
+  <a class="brand" href="/" aria-label="The Ascent home">
+    <Icon name="mountain" /><span>THE<span>ASCENT</span></span>
+  </a>
+  <nav class="header-nav" aria-label="Portfolio">
+    <button data-open="about">About</button>
+    <button data-open="work">Projects</button>
+    <button data-open="contact">Contact</button>
+  </nav>
+  <div class="header-tools">
+    <button id="theme-toggle" class="icon-button" aria-label="Switch to night" aria-pressed="false"><Icon name="moon" /></button>
+    <button id="motion-toggle" class="icon-button" aria-label="Pause ambient motion" aria-pressed="false"><Icon name="pause" /></button>
+    <button id="help-toggle" class="icon-button" aria-label="How to explore"><Icon name="help" /></button>
+  </div>
+</header>

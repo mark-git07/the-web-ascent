@@ -1,0 +1,7 @@
+---
+const { id, title, kicker } = Astro.props;
+---
+<section data-panel={id} hidden>
+  <h2 id={`dialog-${id}`} data-kicker={kicker}>{title}</h2>
+  <slot />
+</section>

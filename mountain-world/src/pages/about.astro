@@ -1,0 +1,26 @@
+---
+import ReadingLayout from '../layouts/ReadingLayout.astro';
+import { profile } from '../lib/content.js';
+---
+
+<ReadingLayout title="About | The Ascent" description={profile.about}>
+  <article class="profile-page">
+    <div>
+      <header class="reading-intro">
+        <p class="reading-eyebrow">ABOUT</p>
+        <h1>{profile.aboutTitle}</h1>
+        <p class="reading-lead">{profile.about}</p>
+      </header>
+      <p>{profile.aboutDetail}</p>
+      <ul class="reading-tags" aria-label="Creative focus">
+        {profile.focus.map(item => <li>{item}</li>)}
+      </ul>
+      <h2 id="interests">Beyond work</h2>
+      <ul class="profile-interests">
+        {profile.interests.map(item => <li>{item}</li>)}
+      </ul>
+      <a class="reading-action" href="/projects/">Read case studies</a>
+    </div>
+    <img class="profile-hiker" src="/assets/hiker.png" width="362" height="543" alt="" />
+  </article>
+</ReadingLayout>

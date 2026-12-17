@@ -1,0 +1,44 @@
+---
+import ReadingLayout from '../../layouts/ReadingLayout.astro';
+import ProjectArtwork from '../../components/ProjectArtwork.astro';
+import { projects } from '../../lib/content.js';
+import { safeExternalUrl } from '../../lib/core.js';
+
+export function getStaticPaths() {
+  return projects.map(project => ({ params: { id: project.id }, props: { project } }));
+}
+
+const { project } = Astro.props;
+const url = safeExternalUrl(project.url);
+---
+
+<ReadingLayout title={`${project.name} — Case study | The Ascent`} description={project.description}>
+  <nav class="reading-breadcrumb" aria-label="Breadcrumb">
+    <a href="/projects/">Projects</a><span aria-hidden="true">/</span><span aria-current="page">{project.name}</span>
+  </nav>
+  <article class="reading-study">
+    <header class="reading-intro">
+      <p class="reading-eyebrow">{project.tag}</p>
+      <h1>{project.name}</h1>
+      <p class="reading-lead">{project.description}</p>
+      {project.sample && <p class="reading-sample">Sample project · Concept study</p>}
+    </header>
+    <div class="reading-study-body">
+      <div class="reading-study-copy">
+        <section aria-labelledby="approach-title">
+          <h2 id="approach-title">Design approach</h2>
+          <p>{project.detail}</p>
+        </section>
+        <section aria-labelledby="tools-title">
+          <h2 id="tools-title">Tools and focus</h2>
+          <ul class="reading-tags">{project.stack.map(skill => <li>{skill}</li>)}</ul>
+        </section>
+        {url && <a class="reading-action" href={url} target="_blank" rel="noopener noreferrer">Visit project</a>}
+      </div>
+      <figure class="reading-study-art">
+        <ProjectArtwork color={project.color} />
+        <figcaption>Concept illustration</figcaption>
+      </figure>
+    </div>
+  </article>
+</ReadingLayout>

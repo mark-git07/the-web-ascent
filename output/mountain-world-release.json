@@ -1,0 +1,24 @@
+{
+  "project_id": "appgprj_6b13c5fc851c8191945375d35db58604",
+  "url": "https://the-ascent-mountain-portfolio.objectbright-7254.chatgpt.site",
+  "status": "succeeded",
+  "deployment_id": "appgdep_6b18b5a8e970819183079fc692c415d8",
+  "version_id": "appgprj_6b13c5fc851c8191945375d35db58604~appgver_e6d935ad90dc8191baaec0ab51ffb7ee",
+  "commit_sha": "e906ab0bd3b309f5c397fe0bbe133cbe83023b7d",
+  "archive": "/Users/marklyndoncarriaga/Documents/ChatGPT/Interactive Portfolio/output/mountain-world.tar.gz",
+  "private": true,
+  "testsPassed": 10,
+  "browserChecks": [
+    "real-time 3D render",
+    "drag and chapter navigation",
+    "project details and focus restoration",
+    "dialog keyboard isolation",
+    "day/night",
+    "mobile pause",
+    "390x844 responsive layout",
+    "667x375 scrolling",
+    "simple view",
+    "browser return synchronization"
+  ],
+  "note": "Sample biography/projects/contact data. Original hiker is introductory artwork, not a rigged 3D character. Published private view requires owner ChatGPT sign-in."
+}

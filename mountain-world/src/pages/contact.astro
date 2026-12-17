@@ -1,0 +1,21 @@
+---
+import ReadingLayout from '../layouts/ReadingLayout.astro';
+import { contactHref, profile } from '../lib/content.js';
+---
+
+<ReadingLayout title="Contact | The Ascent" description={profile.contactIntro}>
+  <article class="profile-page">
+    <div>
+      <header class="reading-intro">
+        <p class="reading-eyebrow">CONTACT</p>
+        <h1>{profile.contactTitle}</h1>
+        <p class="reading-lead">{profile.contactIntro}</p>
+      </header>
+      {contactHref
+        ? <a class="profile-email" href={contactHref}>{profile.email}</a>
+        : <p class="reading-sample">{profile.contactUnavailable}</p>}
+      <a class="reading-action" href="/projects/">Browse projects</a>
+    </div>
+    <img class="profile-mountain" src="/assets/mountain-fallback.png" width="1448" height="1086" alt="" />
+  </article>
+</ReadingLayout>

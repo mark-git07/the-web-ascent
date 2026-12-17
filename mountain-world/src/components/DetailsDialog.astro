@@ -1,0 +1,73 @@
+---
+import DialogPanel from './DialogPanel.astro';
+import Icon from './Icon.astro';
+import { contactHref, profile, projects } from '../lib/content.js';
+import { safeExternalUrl } from '../lib/core.js';
+---
+<dialog id="detail-dialog" aria-labelledby="dialog-help">
+  <div class="dialog-top">
+    <span class="eyebrow" id="dialog-kicker"></span>
+    <button id="dialog-close" class="icon-button" aria-label="Close details"><Icon name="close" /></button>
+  </div>
+  <DialogPanel id="about" title={profile.aboutTitle} kicker="THE STORY SO FAR">
+    <p class="dialog-intro">{profile.about}</p>
+    <p>{profile.aboutDetail}</p>
+    <div class="tags">{profile.focus.map(item => <span class="tag">{item}</span>)}</div>
+    <a class="secondary-button" href="/about/">Open About page</a>
+  </DialogPanel>
+  <DialogPanel id="work" title="A few things from the workbench." kicker="SELECTED WORK">
+    <p class="dialog-intro">A few ideas from the workbench. Open a project to explore the thinking behind it.</p>
+    <div class="project-grid">
+      {projects.map(project => (
+        <button class="project-card" data-panel-target={`project-${project.id}`}
+          aria-label={`View ${project.name}${project.sample ? ', sample project' : ''}`}
+          style={{ '--project-color': project.color }}>
+          <span class="project-art" aria-hidden="true"><span class="mini-window"><i></i><i></i><i></i></span></span>
+          <span class="project-info"><strong>{project.name}</strong><small>{project.tag}</small></span>
+        </button>
+      ))}
+    </div>
+    {projects.length > 0 && projects.every(project => project.sample) &&
+      <p class="sample-label">These are sample projects for this portfolio concept.</p>}
+    <p><a href="/projects/">Read all case studies</a></p>
+  </DialogPanel>
+  {projects.map(project => {
+    const url = safeExternalUrl(project.url);
+    return (
+      <DialogPanel id={`project-${project.id}`} title={project.name} kicker={project.tag}>
+        <p class="dialog-intro">{project.description}</p>
+        <p>{project.detail}</p>
+        <div class="tags">{project.stack.map(item => <span class="tag">{item}</span>)}</div>
+        <div class="dialog-actions">
+          <button class="secondary-button" data-panel-target="work">Back to all projects</button>
+          <a class="secondary-button" href={`/projects/${project.id}/`}>Read case study</a>
+          {url && <a class="secondary-button" href={url} target="_blank" rel="noopener noreferrer">Visit project</a>}
+        </div>
+        {project.sample && <p class="sample-label">Sample project · concept work</p>}
+      </DialogPanel>
+    );
+  })}
+  <DialogPanel id="beyond" title="A little room to wander." kicker="BEYOND THE DESK">
+    <p>Fresh air. An unexpected conversation. A path you have not taken before. A creative practice leaves room for things that do not fit neatly on a screen.</p>
+    <ul class="interests">{profile.interests.map(interest => <li>{interest}</li>)}</ul>
+  </DialogPanel>
+  <DialogPanel id="contact" title={profile.contactTitle} kicker="GOOD THINGS START WITH A HELLO">
+    <p>{profile.contactIntro}</p>
+    {contactHref
+      ? <a class="primary-button" href={contactHref}>Say hello</a>
+      : <p class="sample-label">{profile.contactUnavailable}</p>}
+    <div class="dialog-actions">
+      <a class="secondary-button" href="/contact/">Open Contact page</a>
+      <button class="secondary-button" id="copy-link">Copy portfolio link</button>
+    </div>
+    <p class="copy-status" role="status"></p>
+  </DialogPanel>
+  <DialogPanel id="help" title="Make yourself at home." kicker="A SMALL FIELD GUIDE">
+    <ul class="help-list">
+      <li><strong>Follow the trail</strong>Drag the landscape or scroll to move the hiker. He stops when you stop. Choose a chapter below to jump to that part of the trail.</li>
+      <li><strong>Take a closer look</strong>Select a landmark or open the projects to explore the details.</li>
+      <li><strong>Find your pace</strong>Use the left and right arrow keys. The motion control pauses the hiker and scenery, and the sun or moon changes the time of day.</li>
+    </ul>
+    <button class="secondary-button" id="switch-view">Use the simple view</button>
+  </DialogPanel>
+</dialog>
