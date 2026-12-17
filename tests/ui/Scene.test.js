@@ -1,7 +1,7 @@
 import { fireEvent, screen, within, waitFor } from '@testing-library/dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mount } from './setup.js';
-import { Matrix4, Vector3 } from '../../src/scene/vendor/three.module.js';
+import { Box3, Matrix4, Vector3 } from '../../src/scene/vendor/three.module.js';
 import { sampleTrail } from '../../src/lib/core.js';
 
 // JSDOM has no GPU. Keep the actual scene, gait, and geometry code; replace only
@@ -105,5 +105,27 @@ test('the tent at Base camp stays clear of tree trunks and branches', async () =
       const dz = Math.max(0, bounds.min.z - center.z, center.z - bounds.max.z);
       expect(Math.hypot(dx, dz), `Tree ${i} overlaps the tent`).toBeGreaterThan((radius ?? radiusBottom) * matrix.getMaxScaleOnAxis());
     }
+  }
+});
+
+test('the cabin doorway fits the hiker and the walls leave the trail clear', async () => {
+  mount();
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'Explore The story' }));
+  frame();
+  const scene = gpu.lastScene;
+  scene.updateMatrixWorld(true);
+  const walls = scene.getObjectByName('Cabin walls');
+  const door = scene.getObjectByName('Cabin door');
+  const size = object => new Box3().setFromObject(object, true).getSize(new Vector3());
+  const hiker = size(scene.getObjectByName('Uphill hiker'));
+  expect(size(door).y).toBeGreaterThan(hiker.y);
+  const { width, depth } = walls.geometry.parameters;
+  for (let i = 0; i <= 1000; i++) {
+    const { x, z } = sampleTrail(i / 1000);
+    const local = walls.worldToLocal(new Vector3(x, 0, z));
+    const dx = Math.max(0, Math.abs(local.x) - width / 2);
+    const dz = Math.max(0, Math.abs(local.z) - depth / 2);
+    expect(Math.hypot(dx, dz)).toBeGreaterThan(.22);
   }
 });

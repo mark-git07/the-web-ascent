@@ -72,12 +72,13 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   let seed=73;const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
   const routeDistance=(x,z)=>{let best=Infinity;for(let i=0;i<trailPoints.length;i+=5){const p=trailPoints[i];best=Math.min(best,Math.hypot(x-p.x,z-p.z));}return best;};
   const stations=[],hitObjects=[];
-  function station(index){
+  function station(index,{shift=index===4?.25:.72,side=0,markerHeight=2.6,hitRadius=1,hitHeight=.6}={}){
     const p=sampleTrail(chapters[index].progress),a=2.1-chapters[index].progress*Math.PI*1.75;
-    const shift=index===4?.25:.72,x=p.x+Math.cos(a)*shift,z=p.z+Math.sin(a)*shift;
+    const x=p.x+Math.cos(a)*shift+Math.sin(a)*side;
+    const z=p.z+Math.sin(a)*shift-Math.cos(a)*side;
     const group=new THREE.Group();group.position.set(x,heightAt(x,z)+.06,z);group.rotation.y=Math.PI/2-a;world.add(group);
-    const anchor=new THREE.Vector3(x,group.position.y+2.6,z);stations.push({index,group,anchor});
-    const hit=new THREE.Mesh(new THREE.SphereGeometry(1,8,6),new THREE.MeshBasicMaterial({visible:false}));hit.position.set(x,group.position.y+.6,z);hit.userData.station=index;world.add(hit);hitObjects.push(hit);geometries.push(hit.geometry);materials.push(hit.material);
+    const anchor=new THREE.Vector3(x,group.position.y+markerHeight,z);stations.push({index,group,anchor});
+    const hit=new THREE.Mesh(new THREE.SphereGeometry(hitRadius,8,6),new THREE.MeshBasicMaterial({visible:false}));hit.position.set(x,group.position.y+hitHeight,z);hit.userData.station=index;world.add(hit);hitObjects.push(hit);geometries.push(hit.geometry);materials.push(hit.material);
     return group;
   }
   function triangularPrism(w,h,d,mat,parent){
@@ -123,12 +124,17 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   const fireLight=new THREE.PointLight('#ffb769',.8,3,2);fireLight.position.copy(fire.position).add(new THREE.Vector3(0,.2,0));camp.add(fireLight);lights.push(fireLight);
   beam([-.9,.08,.8],[-.35,.08,.8],.09,wood,camp);
   const lampMat=material('#fff0a5',{emissive:'#ffb75a',emissiveIntensity:.22});
-  const cabin=station(1);box(1.16,.75,.85,woodLight,cabin,0,.375,0);
-  const cabinRoof=triangularPrism(1.42,.5,1.05,dark,cabin);cabinRoof.position.set(0,.74,-.52);
-  box(.27,.49,.025,wood,cabin,-.23,.25,.44);
-  for(const x of [.20,.43]){const window=box(.18,.22,.03,lampMat,cabin,x,.48,.446);windows.push(window);}
-  for(let y=.1;y<.73;y+=.11)box(1.18,.012,.015,wood,cabin,0,y,.438);
-  box(.10,.55,.12,rock,cabin,.36,1.0,-.2);
+  // Set the cabin beside the hiker at the story stop, with a footing on the downhill side.
+  const cabin=station(1,{shift:1.45,side:1.35,markerHeight:3.1,hitRadius:1.24,hitHeight:1});
+  cabin.name='Trail cabin';
+  box(1.68,1.46,1.16,woodLight,cabin,0,.73,0).name='Cabin walls';
+  box(1.66,.34,1.14,rock,cabin,0,-.16,0);
+  const cabinRoof=triangularPrism(1.96,.58,1.40,dark,cabin);cabinRoof.position.set(0,1.45,-.70);
+  for(let y=.13;y<1.45;y+=.17)box(1.69,.014,.014,wood,cabin,0,y,.584);
+  box(.56,1.36,.05,wood,cabin,-.40,.69,.62).name='Cabin door';
+  box(.70,.14,.26,woodLight,cabin,-.40,-.06,.70);
+  for(const x of [.21,.60]){const window=box(.29,.43,.045,lampMat,cabin,x,.92,.62);windows.push(window);}
+  box(.16,.60,.19,rock,cabin,.49,1.77,-.25);
   const bench=station(2);
   box(1.25,.085,.65,woodLight,bench,0,.64,0);
   for(const x of [-.5,.5])for(const z of [-.23,.23])box(.065,.63,.065,wood,bench,x,.315,z);
