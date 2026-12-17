@@ -178,3 +178,24 @@ test('on a narrow screen the neighboring label stays clear of Beyond work', asyn
   expect(screen.getByRole('button', { name: 'Open Beyond work landmark' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Open The work landmark' })).toBeNull();
 });
+
+test('the summit cairn rests on the slope with no gaps between stones', async () => {
+  mount();
+  await ready();
+  frame();
+  const scene = gpu.lastScene;
+  scene.updateMatrixWorld(true);
+  const stones = scene.getObjectByName('Summit cairn').children;
+  expect(stones).toHaveLength(5);
+
+  const center = stones[0].getWorldPosition(new Vector3());
+  const down = new Raycaster(center.clone().add(new Vector3(0, 2, 0)), new Vector3(0, -1, 0));
+  const ground = down.intersectObject(scene.getObjectByName('Mountain surface'), false)[0].point.y;
+  const bounds = stones.map(stone => new Box3().setFromObject(stone, true));
+  expect(bounds[0].min.y).toBeLessThanOrEqual(ground);
+  expect(bounds[0].max.y).toBeGreaterThan(ground);
+  for (let i = 1; i < stones.length; i++) {
+    expect(bounds[i].min.y).toBeLessThanOrEqual(bounds[i - 1].max.y);
+    expect(bounds[i].max.y).toBeGreaterThan(bounds[i - 1].max.y);
+  }
+});

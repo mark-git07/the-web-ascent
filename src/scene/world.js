@@ -53,6 +53,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
     const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.computeVertexNormals();return geometry;
   }
   const terrain=mesh(islandGeometry(island.surface),material('#ffffff',{vertexColors:true}));terrain.castShadow=false;
+  terrain.name='Mountain surface';
   mesh(islandGeometry(island.rim,true),material('#ffffff',{vertexColors:true}));
   const groundShadow=mesh(new THREE.CircleGeometry(12.5,64),new THREE.MeshBasicMaterial({color:'#6b8061',transparent:true,opacity:.08,depthWrite:false}));groundShadow.rotation.x=-Math.PI/2;groundShadow.scale.y=.78;groundShadow.position.y=-1.5;
 
@@ -205,7 +206,21 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   const summit=station(4);cylinder(.023,1.5,wood,summit,0,.75,0);
   const flagGeometry=new THREE.PlaneGeometry(.58,.33,9,3),flag=mesh(flagGeometry,material('#d98b52',{side:THREE.DoubleSide}),summit);flag.position.set(.29,1.22,0);
   const flagBase=Float32Array.from(flagGeometry.attributes.position.array);
-  for(let i=0;i<5;i++){const stone=mesh(new THREE.DodecahedronGeometry(.12-i*.013,0),rock,summit);stone.position.set(.30,.07+i*.14,.12);}
+  // Sample the sloped mesh beneath the cairn, downhill from the flag.
+  const cairn=new THREE.Group();
+  cairn.name='Summit cairn';
+  summit.add(cairn);
+  const above=summit.localToWorld(new THREE.Vector3(.30,1,.12));
+  const [ground]=new THREE.Raycaster(above,new THREE.Vector3(0,-1,0)).intersectObject(terrain,false);
+  const groundY=ground?.point.y??heightAt(above.x,above.z);
+  cairn.position.set(.30,groundY-summit.position.y,.12);
+  let base=-.05; // Embed the bottom rock and let adjacent facets overlap slightly.
+  for(let i=0;i<5;i++){
+    const radius=.12-i*.013,halfHeight=.85*radius;
+    const stone=mesh(new THREE.DodecahedronGeometry(radius,0),rock,cairn);
+    stone.position.y=base+halfHeight;
+    base+=2*halfHeight;
+  }
   // Quiet atmospheric motion; it is optional and fully respects reduced motion.
   const wildlife=createWildlife(world);
   const clouds=[];
