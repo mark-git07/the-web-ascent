@@ -1,6 +1,7 @@
 import { fireEvent, screen, within, waitFor } from '@testing-library/dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mount } from './setup.js';
+import { Matrix4, Vector3 } from '../../src/scene/vendor/three.module.js';
 import { sampleTrail } from '../../src/lib/core.js';
 
 // JSDOM has no GPU. Keep the actual scene, gait, and geometry code; replace only
@@ -79,4 +80,30 @@ test('back-forward cache preserves the scene, while leaving the page frees it',a
   expect(gpu.active.has(resource)).toBe(true);expect(gpu.active.size).toBe(1);
   pageEvent('pagehide',false);expect(gpu.active.size).toBe(0);expect(frames.size).toBe(0);expect(observers.size).toBe(0);
   view.unmount();
+});
+
+test('the tent at Base camp stays clear of tree trunks and branches', async () => {
+  mount();
+  await ready();
+  frame();
+  const scene = gpu.lastScene;
+  scene.updateMatrixWorld(true);
+  const tent = scene.getObjectByName('Base camp tent');
+  const bounds = tent.geometry.boundingBox;
+  const trees = scene.getObjectsByProperty('isInstancedMesh', true).filter(mesh =>
+    ['CylinderGeometry', 'ConeGeometry'].includes(mesh.geometry.type));
+  expect(trees.length).toBeGreaterThan(0);
+  const matrix = new Matrix4();
+  const center = new Vector3();
+  for (const mesh of trees) {
+    const { radius, radiusBottom } = mesh.geometry.parameters;
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      center.setFromMatrixPosition(matrix).applyMatrix4(mesh.matrixWorld);
+      tent.worldToLocal(center);
+      const dx = Math.max(0, bounds.min.x - center.x, center.x - bounds.max.x);
+      const dz = Math.max(0, bounds.min.z - center.z, center.z - bounds.max.z);
+      expect(Math.hypot(dx, dz), `Tree ${i} overlaps the tent`).toBeGreaterThan((radius ?? radiusBottom) * matrix.getMaxScaleOnAxis());
+    }
+  }
 });

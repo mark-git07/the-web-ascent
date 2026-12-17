@@ -71,28 +71,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   ribbon(trailPoints,.33,material('#d8bd91',{polygonOffset:true,polygonOffsetFactor:-1}),.095);
   let seed=73;const random=()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
   const routeDistance=(x,z)=>{let best=Infinity;for(let i=0;i<trailPoints.length;i+=5){const p=trailPoints[i];best=Math.min(best,Math.hypot(x-p.x,z-p.z));}return best;};
-  const treeData=[];
-  for(let attempt=0;attempt<3000&&treeData.length<128;attempt++){
-    const x=random()*22-11,z=random()*16.5-9.1,r=Math.hypot((x+.3)/11.4,(z+.6)/8.7),y=heightAt(x,z);
-    if(r>.96||y>3.65||routeDistance(x,z)<.65||(x>2.9&&z>2)||deerClearings.some(d=>Math.hypot(x-d.x,z-d.z)<1.7))continue;
-    const treeColors=['#386b48','#45784d','#568151','#376848'];
-    treeData.push({x,y,z,s:.68+random()*.72,rotation:random()*Math.PI*2,color:new THREE.Color(treeColors[Math.floor(random()*treeColors.length)])});
-  }
-  const dummy=new THREE.Object3D();
-  const trunkGeo=new THREE.CylinderGeometry(.055,.09,.6,6),trunkMat=material('#70614a'),trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,treeData.length);world.add(trunks);geometries.push(trunkGeo);
-  const tiers=[{r:.45,h:.92,y:.69},{r:.36,h:.84,y:1.12},{r:.25,h:.70,y:1.52}];
-  for(const tier of tiers){
-    const g=new THREE.ConeGeometry(tier.r,tier.h,6),m=material('#ffffff'),instanced=new THREE.InstancedMesh(g,m,treeData.length);instanced.castShadow=true;instanced.receiveShadow=true;world.add(instanced);geometries.push(g);
-    treeData.forEach((t,i)=>{dummy.position.set(t.x,t.y+tier.y*t.s,t.z);dummy.rotation.set(0,t.rotation,0);dummy.scale.setScalar(t.s);dummy.updateMatrix();instanced.setMatrixAt(i,dummy.matrix);instanced.setColorAt(i,t.color);});
-  }
-  treeData.forEach((t,i)=>{dummy.position.set(t.x,t.y+.24*t.s,t.z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(t.s);dummy.updateMatrix();trunks.setMatrixAt(i,dummy.matrix);});
-  const rocksGeo=new THREE.DodecahedronGeometry(.30,0),rocks=new THREE.InstancedMesh(rocksGeo,rock,64);rocks.castShadow=true;rocks.receiveShadow=true;world.add(rocks);geometries.push(rocksGeo);
-  for(let i=0;i<64;i++){let x,z;do{x=random()*21-10.5;z=random()*16-8.8;}while(Math.hypot(x/11,z/8.4)>1||routeDistance(x,z)<.32||deerClearings.some(d=>Math.hypot(x-d.x,z-d.z)<1.35));dummy.position.set(x,heightAt(x,z)+.07,z);dummy.rotation.set(random(),random()*6,random()*.5);dummy.scale.set(.5+random(),.35+random()*.8,.5+random());dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix);}
-  const flowersGeo=new THREE.IcosahedronGeometry(.047,0),flowers=new THREE.InstancedMesh(flowersGeo,material('#f5efcb'),100);world.add(flowers);geometries.push(flowersGeo);
-  for(let i=0;i<100;i++){let x,z;do{x=random()*21-10.5;z=random()*16-8.5;}while(Math.hypot(x/11,z/8.3)>1||heightAt(x,z)>3.5);dummy.position.set(x,heightAt(x,z)+.09,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(.5+random());dummy.updateMatrix();flowers.setMatrixAt(i,dummy.matrix);}
-
   const stations=[],hitObjects=[];
-  const lampMat=material('#fff0a5',{emissive:'#ffb75a',emissiveIntensity:.22});
   function station(index){
     const p=sampleTrail(chapters[index].progress),a=2.1-chapters[index].progress*Math.PI*1.75;
     const shift=index===4?.25:.72,x=p.x+Math.cos(a)*shift,z=p.z+Math.sin(a)*shift;
@@ -107,12 +86,43 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   }
   const camp=station(0);
   const tent=triangularPrism(1.35,.92,1.25,material('#ce9054'),camp);tent.position.set(0,0,-.65);
+  tent.name='Base camp tent';
+  tent.geometry.computeBoundingBox();
+
+  const treeCandidates=[];
+  for(let attempt=0;attempt<3000&&treeCandidates.length<128;attempt++){
+    const x=random()*22-11,z=random()*16.5-9.1,r=Math.hypot((x+.3)/11.4,(z+.6)/8.7),y=heightAt(x,z);
+    if(r>.96||y>3.65||routeDistance(x,z)<.65||(x>2.9&&z>2)||deerClearings.some(d=>Math.hypot(x-d.x,z-d.z)<1.7))continue;
+    const treeColors=['#386b48','#45784d','#568151','#376848'];
+    treeCandidates.push({x,y,z,s:.68+random()*.72,rotation:random()*Math.PI*2,color:new THREE.Color(treeColors[Math.floor(random()*treeColors.length)])});
+  }
+  const tiers=[{r:.45,h:.92,y:.69},{r:.36,h:.84,y:1.12},{r:.25,h:.70,y:1.52}];
+  // Filter after generation so the seeded forest, rocks and flowers stay in place.
+  const canopyRadius=Math.max(...tiers.map(tier=>tier.r));
+  const treeData=treeCandidates.filter(({x,z,s})=>{
+    const local=tent.worldToLocal(new THREE.Vector3(x,0,z));
+    local.y=0; // Check the entire footprint, regardless of the slope below the tree.
+    return tent.geometry.boundingBox.distanceToPoint(local)>canopyRadius*s;
+  });
+  const dummy=new THREE.Object3D();
+  const trunkGeo=new THREE.CylinderGeometry(.055,.09,.6,6),trunkMat=material('#70614a'),trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,treeData.length);world.add(trunks);geometries.push(trunkGeo);
+  for(const tier of tiers){
+    const g=new THREE.ConeGeometry(tier.r,tier.h,6),m=material('#ffffff'),instanced=new THREE.InstancedMesh(g,m,treeData.length);instanced.castShadow=true;instanced.receiveShadow=true;world.add(instanced);geometries.push(g);
+    treeData.forEach((t,i)=>{dummy.position.set(t.x,t.y+tier.y*t.s,t.z);dummy.rotation.set(0,t.rotation,0);dummy.scale.setScalar(t.s);dummy.updateMatrix();instanced.setMatrixAt(i,dummy.matrix);instanced.setColorAt(i,t.color);});
+  }
+  treeData.forEach((t,i)=>{dummy.position.set(t.x,t.y+.24*t.s,t.z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(t.s);dummy.updateMatrix();trunks.setMatrixAt(i,dummy.matrix);});
+  const rocksGeo=new THREE.DodecahedronGeometry(.30,0),rocks=new THREE.InstancedMesh(rocksGeo,rock,64);rocks.castShadow=true;rocks.receiveShadow=true;world.add(rocks);geometries.push(rocksGeo);
+  for(let i=0;i<64;i++){let x,z;do{x=random()*21-10.5;z=random()*16-8.8;}while(Math.hypot(x/11,z/8.4)>1||routeDistance(x,z)<.32||deerClearings.some(d=>Math.hypot(x-d.x,z-d.z)<1.35));dummy.position.set(x,heightAt(x,z)+.07,z);dummy.rotation.set(random(),random()*6,random()*.5);dummy.scale.set(.5+random(),.35+random()*.8,.5+random());dummy.updateMatrix();rocks.setMatrixAt(i,dummy.matrix);}
+  const flowersGeo=new THREE.IcosahedronGeometry(.047,0),flowers=new THREE.InstancedMesh(flowersGeo,material('#f5efcb'),100);world.add(flowers);geometries.push(flowersGeo);
+  for(let i=0;i<100;i++){let x,z;do{x=random()*21-10.5;z=random()*16-8.5;}while(Math.hypot(x/11,z/8.3)>1||heightAt(x,z)>3.5);dummy.position.set(x,heightAt(x,z)+.09,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(.5+random());dummy.updateMatrix();flowers.setMatrixAt(i,dummy.matrix);}
+
   const tentOpening=triangularPrism(.79,.67,.012,material('#3e5342'),camp);tentOpening.position.set(0,.01,.611);
   for(const x of [-.72,.72])for(const z of [-.66,.65])beam([x,0,z],[x*.6,.45,z*.8],.012,woodLight,camp);
   const fire=mesh(new THREE.IcosahedronGeometry(.13,0),material('#ffb35c',{emissive:'#fa8845',emissiveIntensity:.8}),camp);fire.position.set(1,.12,.45);
   for(let i=0;i<6;i++){const a=i/6*Math.PI*2;const stone=mesh(new THREE.DodecahedronGeometry(.08,0),rock,camp);stone.position.set(1+Math.cos(a)*.22,.05,.45+Math.sin(a)*.22);}
   const fireLight=new THREE.PointLight('#ffb769',.8,3,2);fireLight.position.copy(fire.position).add(new THREE.Vector3(0,.2,0));camp.add(fireLight);lights.push(fireLight);
   beam([-.9,.08,.8],[-.35,.08,.8],.09,wood,camp);
+  const lampMat=material('#fff0a5',{emissive:'#ffb75a',emissiveIntensity:.22});
   const cabin=station(1);box(1.16,.75,.85,woodLight,cabin,0,.375,0);
   const cabinRoof=triangularPrism(1.42,.5,1.05,dark,cabin);cabinRoof.position.set(0,.74,-.52);
   box(.27,.49,.025,wood,cabin,-.23,.25,.44);
