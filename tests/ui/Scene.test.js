@@ -1,7 +1,7 @@
 import { fireEvent, screen, within, waitFor } from '@testing-library/dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { mount } from './setup.js';
-import { Box3, Matrix4, Vector3 } from '../../src/scene/vendor/three.module.js';
+import { mount, setReducedMotion } from './setup.js';
+import { Box3, Matrix4, Raycaster, Vector3 } from '../../src/scene/vendor/three.module.js';
 import { sampleTrail } from '../../src/lib/core.js';
 
 // JSDOM has no GPU. Keep the actual scene, gait, and geometry code; replace only
@@ -13,7 +13,7 @@ vi.mock('../../src/scene/vendor/three.module.js',async importOriginal=>{
     constructor(){if(gpu.fail)throw new Error('WebGL unavailable');this.shadowMap={};gpu.active.add(this);}
     setPixelRatio(){}
     setSize(){}
-    render(scene){gpu.lastScene=scene;}
+    render(scene,camera){camera.updateMatrixWorld();gpu.lastScene=scene;gpu.camera=camera;}
     dispose(){gpu.active.delete(this);}
   }};
 });
@@ -128,4 +128,53 @@ test('the cabin doorway fits the hiker and the walls leave the trail clear', asy
     const dz = Math.max(0, Math.abs(local.z) - depth / 2);
     expect(Math.hypot(dx, dz)).toBeGreaterThan(.22);
   }
+});
+
+test('the Beyond work camera has a clear view of the deck and angled telescope', async () => {
+  setReducedMotion(true);
+  mount();
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'Explore Beyond work' }));
+  frame();
+  const scene = gpu.lastScene;
+  scene.updateMatrixWorld(true);
+  const hit = scene.getObjectsByProperty('isMesh', true).find(mesh => mesh.userData.station === 3);
+  const trees = scene.getObjectsByProperty('isInstancedMesh', true).filter(mesh =>
+    ['CylinderGeometry', 'ConeGeometry'].includes(mesh.geometry.type));
+  const camera = gpu.camera.position;
+  function expectClear(point) {
+    const direction = point.clone().sub(camera);
+    const ray = new Raycaster(camera, direction.clone().normalize(), 0, direction.length());
+    expect(ray.intersectObjects(trees, false).length).toBe(0);
+  }
+  expectClear(hit.position);
+  const lens = scene.getObjectByName('Telescope objective').getWorldPosition(new Vector3());
+  const eye = scene.getObjectByName('Telescope eyepiece').getWorldPosition(new Vector3());
+  expect(lens.y - eye.y).toBeGreaterThan(.45);
+  const hiker = new Box3().setFromObject(scene.getObjectByName('Uphill hiker'), true);
+  const hikerHeight = hiker.max.y - hiker.min.y;
+  const deck = scene.getObjectByName('Observatory deck');
+  const floor = deck.localToWorld(new Vector3(0, .088, 0));
+  expect(lens.distanceTo(eye)).toBeGreaterThan(1);
+  expect(lens.distanceTo(eye)).toBeLessThan(hikerHeight * .85);
+  expect(eye.y - floor.y).toBeGreaterThan(hikerHeight * .75);
+  expect(eye.y - floor.y).toBeLessThan(hikerHeight * .95);
+  for (let i = 0; i <= 8; i++) expectClear(eye.clone().lerp(lens, i / 8));
+  for (const x of [-.7, 0, .7]) expectClear(deck.localToWorld(new Vector3(x, .06, .45)));
+});
+
+test('on a narrow screen the neighboring label stays clear of Beyond work', async () => {
+  setReducedMotion(true);
+  vi.stubGlobal('innerWidth', 375);
+  vi.stubGlobal('innerHeight', 812);
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function () {
+    if (this.matches('.story')) return new DOMRect(24, 112, 327, 270);
+    return new DOMRect(-60, 249, 495, 450);
+  });
+  mount();
+  await ready();
+  fireEvent.click(screen.getByRole('button', { name: 'Explore Beyond work' }));
+  frame();
+  expect(screen.getByRole('button', { name: 'Open Beyond work landmark' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open The work landmark' })).toBeNull();
 });

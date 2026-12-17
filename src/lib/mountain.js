@@ -45,14 +45,21 @@ export function mountMountain({ state, chapters, navigate, select, dialog, signa
   function updateMarkers(markers, angle) {
     const view = viewport.getBoundingClientRect();
     const story = chapters[state.chapter].story.getBoundingClientRect();
-    for (const marker of markers) {
-      const button = hotspots[marker.index];
-      if (!button) continue;
+    function inView(marker) {
       const x = view.left + marker.x, y = view.top + marker.y;
       const overlaps = x > story.left - 65 && x < story.right + 65 &&
         y > story.top - 20 && y < story.bottom + 30;
-      const visible = marker.visible && Math.abs(marker.index - state.chapter) <= 1 && !overlaps &&
+      return marker.visible && Math.abs(marker.index - state.chapter) <= 1 && !overlaps &&
         x > 65 && x < window.innerWidth - 65 && y > 120 && y < window.innerHeight - 145;
+    }
+    // Reserve a label-sized gap around the active stop without measuring DOM on every frame.
+    const active = markers.find(marker => marker.index === state.chapter && inView(marker));
+    for (const marker of markers) {
+      const button = hotspots[marker.index];
+      if (!button) continue;
+      const coversActive = active && marker !== active &&
+        Math.abs(marker.x - active.x) < 140 && Math.abs(marker.y - active.y) < 40;
+      const visible = inView(marker) && !coversActive;
       button.hidden = !visible;
       if (visible) button.style.transform = `translate(${marker.x}px,${marker.y}px) translate(-50%,-100%)`;
       if (marker.index === state.chapter) button.setAttribute('aria-current', 'step');

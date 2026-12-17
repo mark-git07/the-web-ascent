@@ -77,7 +77,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
     const x=p.x+Math.cos(a)*shift+Math.sin(a)*side;
     const z=p.z+Math.sin(a)*shift-Math.cos(a)*side;
     const group=new THREE.Group();group.position.set(x,heightAt(x,z)+.06,z);group.rotation.y=Math.PI/2-a;world.add(group);
-    const anchor=new THREE.Vector3(x,group.position.y+markerHeight,z);stations.push({index,group,anchor});
+    const anchor=new THREE.Vector3(x,group.position.y+markerHeight,z);stations[index]={index,group,anchor};
     const hit=new THREE.Mesh(new THREE.SphereGeometry(hitRadius,8,6),new THREE.MeshBasicMaterial({visible:false}));hit.position.set(x,group.position.y+hitHeight,z);hit.userData.station=index;world.add(hit);hitObjects.push(hit);geometries.push(hit.geometry);materials.push(hit.material);
     return group;
   }
@@ -90,6 +90,8 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   tent.name='Base camp tent';
   tent.geometry.computeBoundingBox();
 
+  // Place the lookout beside the hiker, with the back of the deck level with the hillside.
+  const lookout=station(3,{side:-1.25,markerHeight:2.85,hitRadius:1.04,hitHeight:1.05});
   const treeCandidates=[];
   for(let attempt=0;attempt<3000&&treeCandidates.length<128;attempt++){
     const x=random()*22-11,z=random()*16.5-9.1,r=Math.hypot((x+.3)/11.4,(z+.6)/8.7),y=heightAt(x,z);
@@ -100,10 +102,26 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   const tiers=[{r:.45,h:.92,y:.69},{r:.36,h:.84,y:1.12},{r:.25,h:.70,y:1.52}];
   // Filter after generation so the seeded forest, rocks and flowers stay in place.
   const canopyRadius=Math.max(...tiers.map(tier=>tier.r));
-  const treeData=treeCandidates.filter(({x,z,s})=>{
+  // Two open planting sites on the adjacent slope, clear of the trail and deer.
+  const plantingSites=[[-3.72,-4.45],[-4.56,-3.09]];
+  const treeData=treeCandidates.filter(tree=>{
+    const {x,y,z,s}=tree;
     const local=tent.worldToLocal(new THREE.Vector3(x,0,z));
     local.y=0; // Check the entire footprint, regardless of the slope below the tree.
-    return tent.geometry.boundingBox.distanceToPoint(local)>canopyRadius*s;
+    if(tent.geometry.boundingBox.distanceToPoint(local)<=canopyRadius*s)return false;
+
+    // Protect both the platform and the downhill sightline to it.
+    const top=tiers.at(-1);
+    const tip=lookout.worldToLocal(new THREE.Vector3(x,y+(top.y+top.h/2)*s,z));
+    // Low pines farther downhill sit below the camera's line to the front edge.
+    const sightline=.35+.25*Math.max(0,tip.z-.56);
+    if(tip.z>-.55 && Math.abs(tip.x)<1.05+canopyRadius*s && tip.y>sightline){
+      const site=plantingSites.shift();
+      if(!site)return false;
+      [tree.x,tree.z]=site;
+      tree.y=heightAt(tree.x,tree.z);
+    }
+    return true;
   });
   const dummy=new THREE.Object3D();
   const trunkGeo=new THREE.CylinderGeometry(.055,.09,.6,6),trunkMat=material('#70614a'),trunks=new THREE.InstancedMesh(trunkGeo,trunkMat,treeData.length);world.add(trunks);geometries.push(trunkGeo);
@@ -142,13 +160,48 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   box(.45,.025,.30,laptopMat,bench,-.1,.70,0);const screen=box(.45,.29,.028,screenMat,bench,-.1,.84,-.13);screen.rotation.x=-.14;
   for(let i=0;i<4;i++)box(.13+i*.035,.013,.008,material(i===1?'#ddb178':'#a2c6b1'),bench,-.15,.91-i*.037,-.108);
   cylinder(.047,.11,material('#eee6cc'),bench,.36,.735,.12);box(.20,.018,.25,material('#697f60'),bench,.33,.70,-.1);
-  const lookout=station(3);box(1.6,.1,1,wood,lookout,0,.06,0);
-  for(let x=-.7;x<.8;x+=.2)box(.16,.025,1,woodLight,lookout,x,.12,0);
-  for(const x of [-.72,.72]){box(.06,.55,.06,wood,lookout,x,.4,-.42);box(.06,.55,.06,wood,lookout,x,.4,.42);}
-  beam([-.72,.65,-.42],[.72,.65,-.42],.028,wood,lookout);
-  cylinder(.05,.62,dark,lookout,0,.43,0);
-  const scope=cylinder(.12,.44,dark,lookout,0,.82,0);scope.rotation.x=Math.PI/2;scope.rotation.z=.2;
-  const lens=mesh(new THREE.CircleGeometry(.10,12),material('#78a8a5',{metalness:.2,roughness:.2}),lookout);lens.position.set(0,.82,.225);
+  const deck=box(1.86,.12,1.12,wood,lookout,0,.34,0);
+  deck.name='Observatory deck';
+  for(let i=0;i<10;i++)box(.177,.028,1.12,woodLight,lookout,(i-4.5)*.184,.414,0);
+  for(const x of [-.85,.85]){
+    box(.09,1.04,.09,wood,lookout,x,-.19,.48);
+    box(.065,.46,.065,wood,lookout,x,.65,-.49);
+  }
+  beam([-.85,.87,-.49],[.85,.87,-.49],.032,wood,lookout);
+
+  // A low brass pivot and three splayed legs keep the barrel silhouette clear.
+  const graphite=material('#223137',{metalness:.25,roughness:.45});
+  const brass=material('#e7a54b',{metalness:.32,roughness:.4});
+  const enamel=material('#fff4d7',{roughness:.4});
+  // Shorter optics on a standing-height tripod keep the eyepiece within reach.
+  for(const [x,z] of [[-.40,.29],[.40,.29],[0,-.34]]){
+    beam([x,.45,z],[x*.12,1.39,z*.12],.037,woodLight,lookout);
+    beam([x,.43,z],[x*.89,.56,z*.89],.043,graphite,lookout);
+  }
+  cylinder(.112,.09,graphite,lookout,0,1.38,0);
+  cylinder(.056,.19,brass,lookout,0,1.51,0);
+  beam([0,1.61,-.12],[0,1.61,.12],.076,graphite,lookout);
+  beam([0,1.61,.12],[0,1.61,.15],.05,brass,lookout);
+
+  // Keep the optics coaxial as the refractor tilts up and slightly toward the viewer.
+  const tube=new THREE.Group();
+  tube.position.set(0,1.68,0);
+  tube.scale.setScalar(.62);
+  tube.quaternion.setFromUnitVectors(UP,new THREE.Vector3(-.8,.47,.34).normalize());
+  lookout.add(tube);
+  const barrel=(r,length,offset,mat)=>cylinder(r,length,mat,tube,0,offset,0,16);
+  barrel(.164,1.02,.09,enamel);
+  barrel(.18,.105,0,graphite);
+  barrel(.175,.055,-.39,brass);
+  barrel(.106,.23,-.525,graphite);
+  barrel(.075,.13,-.70,brass);
+  barrel(.098,.12,-.81,graphite).name='Telescope eyepiece';
+  barrel(.213,.25,.695,graphite);
+  barrel(.222,.056,.59,brass);
+  barrel(.224,.044,.826,brass);
+  barrel(.195,.02,.854,graphite);
+  const glass=material('#5bc3db',{emissive:'#246b91',emissiveIntensity:.5,roughness:.15,metalness:.18});
+  barrel(.166,.012,.868,glass).name='Telescope objective';
   const summit=station(4);cylinder(.023,1.5,wood,summit,0,.75,0);
   const flagGeometry=new THREE.PlaneGeometry(.58,.33,9,3),flag=mesh(flagGeometry,material('#d98b52',{side:THREE.DoubleSide}),summit);flag.position.set(.29,1.22,0);
   const flagBase=Float32Array.from(flagGeometry.attributes.position.array);
