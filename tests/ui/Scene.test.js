@@ -108,10 +108,23 @@ test('the tent at Base camp stays clear of tree trunks and branches', async () =
   }
 });
 
+function campfireClock() {
+  let now = performance.now();
+  frame(now);
+  return ms => {
+    // The scene caps each simulation step at 50 ms.
+    const end = now + ms;
+    while (now < end) {
+      now = Math.min(now + 50, end);
+      frame(now);
+    }
+  };
+}
+
 test('the campfire stays grounded and its flames and light respect motion controls', async () => {
   mount();
   await ready();
-  frame();
+  const advance = campfireClock();
   const scene = gpu.lastScene;
   scene.updateMatrixWorld(true);
   const pit = scene.getObjectByName('Base camp fire');
@@ -126,26 +139,57 @@ test('the campfire stays grounded and its flames and light respect motion contro
   expect(flames.visible).toBe(false);
   expect(light.intensity).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Switch to night' }));
-  frame();
+  advance(2000);
   expect(flames.visible).toBe(true);
   expect(light.intensity).toBeGreaterThan(0);
   const initial = snapshot();
-  frame(performance.now() + 50);
+  advance(50);
   const burning = snapshot();
   expect(burning[0]).toBeGreaterThan(initial[0]);
   expect(burning[1]).not.toBe(initial[1]);
   fireEvent.click(screen.getByRole('button', { name: 'Pause ambient motion' }));
-  frame();
+  advance(50);
   expect(snapshot()).toEqual(burning);
   fireEvent.click(screen.getByRole('button', { name: 'Resume ambient motion' }));
   setReducedMotion(true);
   fireEvent.click(screen.getByRole('button', { name: 'Switch to day' }));
-  frame();
+  advance(50);
   expect(flames.visible).toBe(false);
   expect(light.intensity).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Switch to night' }));
-  frame();
+  advance(50);
   expect(snapshot()).toEqual(burning);
+});
+
+test('campfire fades in and out over two seconds and reverses from its current strength', async () => {
+  mount();
+  await ready();
+  const advance = campfireClock();
+  const pit = gpu.lastScene.getObjectByName('Base camp fire');
+  const flames = pit.getObjectByName('Flames');
+  const light = pit.getObjectByProperty('isPointLight', true);
+  const strength = () => flames.material.uniforms.strength.value;
+  const toggle = theme => fireEvent.click(screen.getByRole('button', { name: 'Switch to ' + theme }));
+  toggle('night');
+  advance(1000);
+  expect(strength()).toBeCloseTo(.5);
+  expect(light.intensity).toBeGreaterThan(.8);
+  expect(light.intensity).toBeLessThan(1.2);
+  advance(1000);
+  expect(strength()).toBe(1);
+  toggle('day');
+  advance(1000);
+  expect(strength()).toBeCloseTo(.5);
+  expect(flames.visible).toBe(true);
+  toggle('night');
+  advance(50);
+  expect(strength()).toBeGreaterThan(.5);
+  expect(strength()).toBeLessThan(.55);
+  toggle('day');
+  advance(1050);
+  expect(strength()).toBe(0);
+  expect(flames.visible).toBe(false);
+  expect(light.intensity).toBe(0);
 });
 
 test('the night flashlight follows the hand and lights the way ahead', async () => {

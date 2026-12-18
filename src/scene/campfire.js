@@ -4,21 +4,23 @@ import * as THREE from './vendor/three.module.js';
 // stays between the logs while the tips bend with the rising hot air.
 export function createFlameMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, strength: { value: 0 } },
     transparent: true,
     depthWrite: false,
     toneMapped: false,
     vertexShader: `
+      uniform float strength;
       varying vec2 p;
       void main() {
         p = position.xy + vec2(0.0, 0.28);
         vec4 center = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        center.xy += p;
+        center.xy += vec2(p.x, p.y * mix(0.18, 1.0, strength));
         gl_Position = projectionMatrix * center;
       }
     `,
     fragmentShader: `
       uniform float time;
+      uniform float strength;
       varying vec2 p;
 
       float flame(float base, float width, float height, float phase) {
@@ -48,7 +50,7 @@ export function createFlameMaterial() {
           color = mix(color, vec3(1.0, 0.58, 0.08), ember);
           alpha = max(alpha, ember);
         }
-        gl_FragColor = vec4(color, alpha);
+        gl_FragColor = vec4(color, alpha * strength);
         #include <colorspace_fragment>
       }
     `,
