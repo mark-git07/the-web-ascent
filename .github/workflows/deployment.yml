@@ -1,0 +1,57 @@
+name: Deployment
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare Pages
+    if: >-
+      github.event.pull_request.merged == true &&
+      vars.CLOUDFLARE_PAGES_PROJECT != ''
+    concurrency:
+      group: the-web-ascent-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+    steps:
+      # Only build the trusted base branch, never the pull request head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/heads/master
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.136.3
+
+      - name: Publish the merged site
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$MERGE_SHA" ]; then
+            echo "Skipping deployment because master has moved past this merge."
+            exit 0
+          fi
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID in the production environment}"
+          : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in the production environment}"
+          wrangler pages deploy dist --project-name="$PAGES_PROJECT" \
+            --branch=master --commit-hash="$MERGE_SHA"

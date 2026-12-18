@@ -11,6 +11,7 @@
     "dev": "astro dev --host 127.0.0.1 --port 4174",
     "build": "astro build",
     "preview": "astro preview --host 127.0.0.1 --port 4175",
+    "lint": "oxlint --deny-warnings --ignore-pattern 'src/scene/vendor/**' src tests astro.config.mjs vitest.config.js",
     "test": "npm run test:engine && npm run test:ui",
     "test:engine": "node --test tests/*.test.js",
     "test:ui": "npm run build && vitest run",
@@ -23,6 +24,7 @@
     "@testing-library/dom": "10.4.2",
     "@testing-library/user-event": "14.6.15",
     "jsdom": "31.3.0",
+    "oxlint": "1.98.0",
     "vite": "8.4.4",
     "vitest": "5.1.2"
   }

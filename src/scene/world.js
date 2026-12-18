@@ -25,7 +25,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   const world=new THREE.Group();scene.add(world);
   const materials=[],geometries=[],lights=[],windows=[];
   const material=(color,extra={})=>{const m=new THREE.MeshStandardMaterial({color,roughness:.95,flatShading:true,...extra});materials.push(m);return m;};
-  const green=material('#648556'),wood=material('#88664a'),woodLight=material('#c5a17c'),rock=material('#788477'),dark=material('#304c3a');
+  const wood=material('#88664a'),woodLight=material('#c5a17c'),rock=material('#788477'),dark=material('#304c3a');
   function mesh(geometry,mat,parent=world){geometries.push(geometry);const m=new THREE.Mesh(geometry,mat);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
   function box(w,h,d,mat,parent,x=0,y=0,z=0){const m=mesh(new THREE.BoxGeometry(w,h,d),mat,parent);m.position.set(x,y,z);return m;}
   function cylinder(radius,height,mat,parent,x=0,y=0,z=0,sides=8){const m=mesh(new THREE.CylinderGeometry(radius,radius,height,sides),mat,parent);m.position.set(x,y,z);return m;}
@@ -234,7 +234,6 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   // Quiet atmospheric motion; it is optional and fully respects reduced motion.
   const wildlife=createWildlife(world);
   const clouds=[];
-  const cloudMat=material('#f5f8ed',{transparent:true,opacity:.74,depthWrite:false});
   const starPositions=[];for(let i=0;i<180;i++)starPositions.push((random()-.5)*130,16+random()*45,(random()-.5)*130);
   const starGeo=new THREE.BufferGeometry();starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPositions,3));geometries.push(starGeo);
   const starMaterial=new THREE.PointsMaterial({color:'#e1f0df',size:.12,transparent:true,opacity:.9});materials.push(starMaterial);const stars=new THREE.Points(starGeo,starMaterial);stars.visible=false;scene.add(stars);
