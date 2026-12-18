@@ -32,6 +32,12 @@ The production output is `dist/`; preview serves it at http://127.0.0.1:4175/. T
 
 Only successful pushes or manual runs on `master` can deploy. The production job downloads the tested artifact and publishes it to Cloudflare Pages. It stays disabled until the repository variable below is set.
 
+### Merged branch cleanup
+
+[Delete merged branch](.github/workflows/delete-merged-branch.yml) runs independently of deployment when a pull request merges into `master`. It deletes the remote source branch only if it belongs to this repository, is unprotected, and still points to the pull request's last commit. It leaves local branches, forks, the default branch, and unmerged pull requests alone.
+
+The job uses the built-in GitHub Actions token with `contents: write`. No Cloudflare credentials are needed. Keep GitHub’s repository-wide automatic branch deletion setting off if you want cleanup limited to merges into `master`.
+
 ### Enable production deployments
 
 1. Use a Cloudflare Pages project with `master` as its production branch. For a new Direct Upload project, sign in with `npx wrangler@4.136.3 login`, then run `npx wrangler@4.136.3 pages project create the-web-ascent --production-branch master`. Replace `the-web-ascent` if necessary. If the project already builds from Git, disable its automatic Git deployments so they cannot bypass the checks.
