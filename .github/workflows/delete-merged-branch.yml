@@ -1,0 +1,47 @@
+name: Delete merged branch
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [master]
+
+jobs:
+  cleanup:
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.event.pull_request.head.ref != 'master' &&
+      github.event.pull_request.head.ref != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Delete the source branch if it still points to the merged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          ref="refs/heads/$BRANCH"
+          git check-ref-format "$ref"
+          encoded=$(jq -rn --arg name "$BRANCH" '$name | @uri')
+          status=$(curl -sS -o branch.json -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/branches/$encoded")
+          case "$status" in
+            404) echo "Branch already removed."; exit 0 ;;
+            200) ;;
+            *) echo "Branch lookup failed (HTTP $status)."; exit 1 ;;
+          esac
+          if ! jq -e --arg sha "$HEAD_SHA" '.protected == false and .commit.sha == $sha' branch.json >/dev/null; then
+            echo "Keeping the branch because it is protected or has changed."
+            exit 0
+          fi
+
+          # The lease also guards against commits pushed after the API check.
+          git init --quiet
+          git -c credential.helper='!gh auth git-credential' push \
+            --force-with-lease="$ref:$HEAD_SHA" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" ":$ref"
