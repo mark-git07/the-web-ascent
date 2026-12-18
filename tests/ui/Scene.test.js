@@ -123,6 +123,12 @@ test('the campfire stays grounded and its flames and light respect motion contro
   const flames = pit.getObjectByName('Flames');
   const light = pit.getObjectByProperty('isPointLight', true);
   const snapshot = () => [flames.material.uniforms.time.value, light.intensity];
+  expect(flames.visible).toBe(false);
+  expect(light.intensity).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to night' }));
+  frame();
+  expect(flames.visible).toBe(true);
+  expect(light.intensity).toBeGreaterThan(0);
   const initial = snapshot();
   frame(performance.now() + 50);
   const burning = snapshot();
@@ -133,10 +139,41 @@ test('the campfire stays grounded and its flames and light respect motion contro
   expect(snapshot()).toEqual(burning);
   fireEvent.click(screen.getByRole('button', { name: 'Resume ambient motion' }));
   setReducedMotion(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to day' }));
+  frame();
+  expect(flames.visible).toBe(false);
+  expect(light.intensity).toBe(0);
   fireEvent.click(screen.getByRole('button', { name: 'Switch to night' }));
   frame();
-  expect(snapshot()[0]).toBe(burning[0]);
-  expect(light.intensity).toBeGreaterThan(burning[1]);
+  expect(snapshot()).toEqual(burning);
+});
+
+test('the night flashlight follows the hand and lights the way ahead', async () => {
+  localStorage.setItem('ascent-theme', 'night');
+  mount();
+  await ready();
+  frame();
+  const hiker = gpu.lastScene.getObjectByName('Uphill hiker');
+  const hand = hiker.getObjectByName('Right hand');
+  const flashlight = hiker.getObjectByName('Flashlight');
+  expect(flashlight).toBeDefined();
+  const light = flashlight.getObjectByProperty('isSpotLight', true);
+  expect(light.intensity).toBeGreaterThan(0);
+  const position = object => object.getWorldPosition(new Vector3());
+  const start = position(light);
+  for (const chapter of ['Base camp', 'The story', 'Beyond work', 'The next chapter']) {
+    fireEvent.click(screen.getByRole('button', { name: 'Explore ' + chapter }));
+    frame();
+    gpu.lastScene.updateMatrixWorld(true);
+    expect(position(flashlight).distanceTo(position(hand))).toBeLessThan(.01);
+    const direction = position(light.target).sub(position(light)).normalize();
+    expect(direction.dot(hiker.getWorldDirection(new Vector3()))).toBeGreaterThan(.5);
+    expect(direction.y).toBeLessThan(0);
+  }
+  expect(position(light).distanceTo(start)).toBeGreaterThan(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to day' }));
+  frame();
+  expect(hiker.getObjectByName('Flashlight')).toBeUndefined();
 });
 
 test('the cabin doorway fits the hiker and the walls leave the trail clear', async () => {

@@ -169,16 +169,17 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   for(const side of [-1,1])beam([-.16,.038,side*.08],[.16,.038,side*.08],.044,charredWood,pit);
   beam([-.065,.11,-.16],[.065,.11,.16],.037,charredWood,pit);
   const flames=mesh(new THREE.PlaneGeometry(1,1),createFlameMaterial(),pit);
+  flames.visible=false;
   flames.name='Flames';
   flames.position.y=.095;
   flames.castShadow=flames.receiveShadow=false;
-  const fireLight=new THREE.PointLight('#ffab55',.8,3,2);
+  const fireLight=new THREE.PointLight('#ffab55',0,3,2);
   fireLight.position.y=.32;
   pit.add(fireLight);
   function updateFire(time){
     flames.material.uniforms.time.value=time;
     const flicker=1+.08*Math.sin(8*time)+.05*Math.sin(13.04*time)+.03*Math.sin(23*time);
-    fireLight.intensity=(night?2:.8)*flicker;
+    fireLight.intensity=2*flicker;
   }
   beam([-.9,.08,.8],[-.35,.08,.8],.09,wood,camp);
   const lampMat=material('#fff0a5',{emissive:'#ffb75a',emissiveIntensity:.22});
@@ -259,12 +260,25 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   // Quiet atmospheric motion; it is optional and fully respects reduced motion.
   const wildlife=createWildlife(world);
   const clouds=[];
-  const starPositions=[];for(let i=0;i<180;i++)starPositions.push((random()-.5)*130,16+random()*45,(random()-.5)*130);
-  const starGeo=new THREE.BufferGeometry();starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPositions,3));geometries.push(starGeo);
-  const starMaterial=new THREE.PointsMaterial({color:'#e1f0df',size:.12,transparent:true,opacity:.9});materials.push(starMaterial);const stars=new THREE.Points(starGeo,starMaterial);stars.visible=false;scene.add(stars);
   let targetProgress=0,progress=0,night=false,paused=reducedMotion,motionTime=0,frame=0,last=performance.now(),disposed=false,dirty=true;
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),cameraTarget=new THREE.Vector3();
-  function setNight(value){night=!!value;scene.fog.color.set(night?'#163337':'#e6f0e8');hemisphere.intensity=night?.7:1.55;hemisphere.color.set(night?'#a8c4df':'#f4f9ef');hemisphere.groundColor.set(night?'#304f46':'#526e50');sun.intensity=night?.72:2.15;sun.color.set(night?'#aac9ee':'#fff3d8');fill.intensity=night?.3:.40;renderer.toneMappingExposure=night?1.08:.96;lampMat.emissiveIntensity=night?1.8:.22;updateFire(motionTime);stars.visible=night;dirty=true;}
+  function setNight(value){
+    night=!!value;
+    scene.fog.color.set(night?'#163337':'#e6f0e8');
+    hemisphere.intensity=night?.7:1.55;
+    hemisphere.color.set(night?'#a8c4df':'#f4f9ef');
+    hemisphere.groundColor.set(night?'#304f46':'#526e50');
+    sun.intensity=night?.72:2.15;
+    sun.color.set(night?'#aac9ee':'#fff3d8');
+    fill.intensity=night?.3:.40;
+    renderer.toneMappingExposure=night?1.08:.96;
+    lampMat.emissiveIntensity=night?1.8:.22;
+    flames.visible=night;
+    if(night)updateFire(motionTime);
+    else fireLight.intensity=0;
+    hiker.setNight(night);
+    dirty=true;
+  }
   function resize(){const r=canvas.parentElement.getBoundingClientRect();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();dirty=true;}
   function updateCamera(){const a=2.1-progress*Math.PI*1.75,r=(24-progress*2)*Math.max(1,1.6/camera.aspect);cameraTarget.set(-.5,1.5+progress*1.8,-1);camera.position.set(cameraTarget.x+Math.cos(a)*r,cameraTarget.y+12-progress*1.2,cameraTarget.z+Math.sin(a)*r);camera.lookAt(cameraTarget);}
   function render(now){
@@ -272,7 +286,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
     const old=progress;progress=reducedMotion?targetProgress:THREE.MathUtils.lerp(progress,targetProgress,1-Math.exp(-dt*3));if(Math.abs(progress-targetProgress)<.0001)progress=targetProgress;
     if(paused&&!dirty&&old===progress)return;
     hiker.update(walker.advance(dt,paused));
-    if(!paused){motionTime+=dt;wildlife.update(motionTime);clouds.forEach((g,i)=>g.position.x+=(.015+i*.003)*dt);const pos=flagGeometry.attributes.position;for(let i=0;i<pos.count;i++){const x=flagBase[i*3];pos.array[i*3+2]=.045*Math.sin(motionTime*2.1+x*9)*(x+.29)/.58;}pos.needsUpdate=true;flagGeometry.computeVertexNormals();updateFire(motionTime);}
+    if(!paused){motionTime+=dt;wildlife.update(motionTime);clouds.forEach((g,i)=>g.position.x+=(.015+i*.003)*dt);const pos=flagGeometry.attributes.position;for(let i=0;i<pos.count;i++){const x=flagBase[i*3];pos.array[i*3+2]=.045*Math.sin(motionTime*2.1+x*9)*(x+.29)/.58;}pos.needsUpdate=true;flagGeometry.computeVertexNormals();if(night)updateFire(motionTime);}
     const cameraChanged=dirty||old!==progress;
     updateCamera();
     renderer.render(scene,camera);dirty=false;
