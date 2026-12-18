@@ -202,7 +202,12 @@ test('the Beyond work camera has a clear view of the deck and angled telescope',
   for (const x of [-.7, 0, .7]) expectClear(deck.localToWorld(new Vector3(x, .06, .45)));
 });
 
-test('the observatory stays clear of the hiker throughout the approach', async () => {
+test.each([
+  [1000, 600],
+  [495, 450],
+  [720, 900],
+])('the observatory stays clear of the hiker throughout the approach at %i × %i', async (width, height) => {
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(() => new DOMRect(0, 0, width, height));
   setReducedMotion(true);
   mount();
   await ready();
@@ -224,7 +229,7 @@ test('the observatory stays clear of the hiker throughout the approach', async (
   const trees = gpu.lastScene.getObjectsByProperty('isInstancedMesh', true).filter(mesh =>
     ['CylinderGeometry', 'ConeGeometry'].includes(mesh.geometry.type));
   const walker = gpu.lastScene.getObjectByName('Uphill hiker');
-  for (let value = 600; value <= 730; value += 5) {
+  for (let value = 600; value <= 730; value++) {
     fireEvent.input(slider, { target: { value } });
     frame();
     gpu.lastScene.updateMatrixWorld(true);

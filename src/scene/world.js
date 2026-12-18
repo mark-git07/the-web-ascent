@@ -93,8 +93,8 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   tent.geometry.computeBoundingBox();
 
   // Set the lookout downhill of the bend so the hiker passes above the telescope.
-  const lookoutShift=2.5,lookoutSide=-1.75;
-  const lookout=station(3,{shift:lookoutShift,side:lookoutSide,markerHeight:5.35,hitRadius:1.04,hitHeight:1.05});
+  const lookoutShift=2.35,lookoutSide=-1.75;
+  const lookout=station(3,{shift:lookoutShift,side:lookoutSide,markerHeight:5.18,hitRadius:1.04,hitHeight:1.05});
   const treeCandidates=[];
   for(let attempt=0;attempt<3000&&treeCandidates.length<128;attempt++){
     const x=random()*22-11,z=random()*16.5-9.1,r=Math.hypot((x+.3)/11.4,(z+.6)/8.7),y=heightAt(x,z);
