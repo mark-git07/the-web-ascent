@@ -8,11 +8,11 @@ const { title, description } = Astro.props;
 <PageLayout title={title} description={description}>
   <a class="reading-skip" href="#content">Skip to content</a>
   <header class="reading-header">
-    <a class="reading-brand" href="/" aria-label="The Ascent home">
+    <a class="reading-brand" href="/" aria-label="The Web Ascent home">
       <svg aria-hidden="true" viewBox="0 0 48 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
         <path d="M3 35 19 5l10 18 5-10 11 22Z" /><path d="m14 15 5 7 4-8" />
       </svg>
-      <span>THE ASCENT</span>
+      <span>THE WEB ASCENT</span>
     </a>
     <nav aria-label="Portfolio">
       <a href="/about/" aria-current={Astro.url.pathname === '/about/' ? 'page' : undefined}>About</a>
@@ -22,5 +22,5 @@ const { title, description } = Astro.props;
     </nav>
   </header>
   <main id="content" class="reading-main"><slot /></main>
-  <footer class="reading-footer"><span>The Ascent</span><a href="/">Return to the mountain</a></footer>
+  <footer class="reading-footer"><span>The Web Ascent</span><a href="/">Return to the mountain</a></footer>
 </PageLayout>

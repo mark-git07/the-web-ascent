@@ -1,4 +1,4 @@
-# The Ascent — Astro mountain portfolio
+# The Web Ascent — Astro mountain portfolio
 
 Astro generates the complete portfolio as static HTML. The homepage includes the header, five chapters, trail controls, accessible dialogs and project details. With JavaScript disabled, the chapters form a scrolling reading page with an illustrated landscape and working links.
 
@@ -25,6 +25,22 @@ npm run preview
 ```
 
 The production output is `dist/`; preview serves it at http://127.0.0.1:4175/. The existing Sites configuration points to this static output. Three.js and all images are bundled locally; the running site needs no API key, external CDN or backend.
+
+## GitHub Actions and Cloudflare Pages
+
+[CI/CD](.github/workflows/ci-cd.yml) runs on pushes, pull requests and manual runs. It uses Node.js 24 and the lockfile to build once, run the engine and UI tests, and check the generated HTML. Each successful build saves `dist/` as the `site` artifact for seven days.
+
+Only successful pushes or manual runs on `master` can deploy. The production job downloads the tested artifact and publishes it to Cloudflare Pages. It stays disabled until the repository variable below is set.
+
+### Enable production deployments
+
+1. Use a Cloudflare Pages project with `master` as its production branch. For a new Direct Upload project, sign in with `npx wrangler@4.136.3 login`, then run `npx wrangler@4.136.3 pages project create the-web-ascent --production-branch master`. Replace `the-web-ascent` if necessary. If the project already builds from Git, disable its automatic Git deployments so they cannot bypass the checks.
+2. Create a [Cloudflare API token](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/) with **Account → Cloudflare Pages → Edit** scoped to the target account. Copy the account ID from Cloudflare.
+3. In GitHub, go to **Settings → Environments** and create `production`. Restrict deployments to the `master` branch where supported. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. Keep the token out of the repository.
+4. In **Settings → Secrets and variables → Actions → Variables**, add the **repository variable** `CLOUDFLARE_PAGES_PROJECT` with the exact Pages project name, without the `.pages.dev` suffix. GitHub checks this variable before it enters the production environment.
+5. Once the workflow is on `master`, choose **Actions → CI/CD → Run workflow** on `master` or push a change to that branch. The deployment log shows the Pages URL. Remove the repository variable to pause future deployments while keeping CI active.
+
+To reproduce CI locally from a clean checkout, run `npm ci`, `npm test`, then `node --test tests/build/*.test.js`. The last command checks the output already built by `npm test`.
 
 ## Source layout
 

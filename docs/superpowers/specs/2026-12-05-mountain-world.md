@@ -1,4 +1,4 @@
-# The Ascent: interactive mountain portfolio
+# The Web Ascent: interactive mountain portfolio
 
 Build a self-contained green mountain hiking portfolio inspired by the spatial storytelling at https://joshuasworld.netlify.app/. The user explicitly chose the green mountain hiking theme. Use the original detailed hiker artwork in the introduction; do not replace it with the rejected primitive character or claim it is a rigged 3D model.
 

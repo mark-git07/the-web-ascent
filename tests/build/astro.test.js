@@ -8,7 +8,10 @@ const html = await readFile(new URL('../../dist/index.html', import.meta.url), '
 const document = new JSDOM(html).window.document;
 
 test('Astro generates a readable trail, illustration and page links before scripts run', () => {
-  assert.equal(document.title, 'The Ascent — An interactive portfolio');
+  assert.equal(document.title, 'The Web Ascent — An interactive portfolio');
+  const brand = document.querySelector('header .brand');
+  assert.equal(brand.getAttribute('aria-label'), 'The Web Ascent home');
+  assert.equal(brand.textContent.trim(), 'THE WEB ASCENT');
   assert.ok(document.querySelector('header .brand'));
   assert.equal(document.querySelector('astro-island'), null);
   assert.equal(document.querySelectorAll('main h1').length, 1);

@@ -46,7 +46,7 @@ for (const project of projects) {
     assert.ok(article.textContent.includes(project.detail));
     for (const skill of project.stack) assert.ok(article.textContent.includes(skill));
     if (project.sample) assert.match(article.textContent, /sample project/i);
-    assert.equal(document.title, `${project.name} — Case study | The Ascent`);
+    assert.equal(document.title, `${project.name} — Case study | The Web Ascent`);
     assert.equal(document.querySelector('meta[name="description"]').content, project.description);
     assert.ok(document.querySelector('nav a[href="/projects/"]'));
     assert.ok(document.querySelector('a[href="/"]'));
