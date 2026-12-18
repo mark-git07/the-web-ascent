@@ -28,9 +28,14 @@ The production output is `dist/`; preview serves it at http://127.0.0.1:4175/. T
 
 ## GitHub Actions and Cloudflare Pages
 
-[CI/CD](.github/workflows/ci-cd.yml) runs on pushes, pull requests and manual runs. It uses Node.js 24 and the lockfile to build once, run the engine and UI tests, and check the generated HTML. Each successful build saves `dist/` as the `site` artifact for seven days.
+[Code quality and tests](.github/workflows/code-quality-tests.yml) runs when a pull request is opened, reopened or updated with new commits. Two GitHub-hosted runners work in parallel with Node.js 24 and the npm lockfile. New commits cancel any previous checks still running for the same pull request.
 
-Only successful pushes or manual runs on `master` can deploy. The production job downloads the tested artifact and publishes it to Cloudflare Pages. It stays disabled until the repository variable below is set.
+- **Code quality** runs `npm run lint`. Oxlint checks the project code and tests, skips vendored Three.js, and fails on warnings.
+- **Build and test** runs the engine tests, builds Astro once, and tests the UI and generated HTML. It saves `dist/` as the `site` artifact for seven days.
+
+[Deployment](.github/workflows/deployment.yml) publishes to Cloudflare Pages only after a pull request merges into `master`. A separate runner checks out `master`, builds the site from the lockfile, and publishes only if the checkout matches that merge commit. The PR artifact is available for review. Deployment never runs the PR checks again or uses the PR artifact. Direct pushes, unmerged closures and merges into other branches do not deploy.
+
+The [master ruleset](https://github.com/mark-git07/the-web-ascent/rules/29868309) requires a pull request that is up to date with `master`. Both GitHub Actions checks, **Code quality** and **Build and test**, must pass before merging. No reviewer approval is required. Only the deployment job uses the `production` environment and Cloudflare secrets.
 
 ### Merged branch cleanup
 
@@ -40,13 +45,13 @@ The job uses the built-in GitHub Actions token with `contents: write`. No Cloudf
 
 ### Enable production deployments
 
-1. Use a Cloudflare Pages project with `master` as its production branch. For a new Direct Upload project, sign in with `npx wrangler@4.136.3 login`, then run `npx wrangler@4.136.3 pages project create the-web-ascent --production-branch master`. Replace `the-web-ascent` if necessary. If the project already builds from Git, disable its automatic Git deployments so they cannot bypass the checks.
+1. Use a Cloudflare Pages project with `master` as its production branch. For a new Direct Upload project, sign in with `npx wrangler@4.136.3 login`, then run `npx wrangler@4.136.3 pages project create the-web-ascent --production-branch master`. Replace `the-web-ascent` if necessary. For a Git-connected project, turn off automatic production deployments and set preview branches to **None** in [Cloudflare branch deployment controls](https://developers.cloudflare.com/pages/configuration/branch-build-controls/). This leaves publishing to GitHub Actions.
 2. Create a [Cloudflare API token](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/) with **Account → Cloudflare Pages → Edit** scoped to the target account. Copy the account ID from Cloudflare.
 3. In GitHub, go to **Settings → Environments** and create `production`. Restrict deployments to the `master` branch where supported. Add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. Keep the token out of the repository.
 4. In **Settings → Secrets and variables → Actions → Variables**, add the **repository variable** `CLOUDFLARE_PAGES_PROJECT` with the exact Pages project name, without the `.pages.dev` suffix. GitHub checks this variable before it enters the production environment.
-5. Once the workflow is on `master`, choose **Actions → CI/CD → Run workflow** on `master` or push a change to that branch. The deployment log shows the Pages URL. Remove the repository variable to pause future deployments while keeping CI active.
+5. Once the workflows are on `master`, merge a pull request into `master` and open **Actions → Deployment** to see the Pages URL. Remove the repository variable to pause deployments while keeping PR checks active.
 
-To reproduce CI locally from a clean checkout, run `npm ci`, `npm test`, then `node --test tests/build/*.test.js`. The last command checks the output already built by `npm test`.
+To reproduce CI locally from a clean checkout, run `npm ci`, `npm run lint`, `npm test`, then `node --test tests/build/*.test.js`. The last command checks the output already built by `npm test`.
 
 ## Source layout
 
