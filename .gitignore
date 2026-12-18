@@ -1,6 +1,38 @@
-.DS_Store
+# Dependencies
 node_modules/
-*.tar.gz
-.superpowers/
+
+# Astro and Vite
+/dist/
 .astro/
-!tests/build/
+.vite/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Cloudflare
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Testing
+coverage/
+
+# Logs
+*.log
+
+# Editors
+.vscode/
+.idea/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Archives
+*.tar.gz
+
+# Development tools
+.superpowers/
