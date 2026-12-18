@@ -76,7 +76,7 @@ export function mountMountain({ state, chapters, navigate, select, dialog, signa
       if (signal.aborted) return;
       viewport.classList.remove('lite');
       world = createWorld(canvas, { chapters, reducedMotion: state.reduced, onMarkers: updateMarkers });
-      world.setNight(state.night);
+      world.setNightLevel(state.nightLevel);
       world.setPaused(state.paused);
       world.setProgress(state.progress);
       unbindPointer = bindTrailPointer(canvas, {

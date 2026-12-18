@@ -23,7 +23,7 @@ export function mountPortfolio() {
   const theme = document.querySelector('#theme-toggle');
   const motion = document.querySelector('#motion-toggle');
   const dialog = bindDialog({ signal, liteRequested });
-  const state = { progress: 0, chapter: -1, night: false, reduced: preference.matches, paused: preference.matches };
+  const state = { progress: 0, chapter: -1, night: false, nightLevel: 0, reduced: preference.matches, paused: preference.matches };
   let mountain, manualPaused = false;
 
   function navigate(value, { walk = false, announce = false } = {}) {
@@ -61,6 +61,39 @@ export function mountPortfolio() {
     navigate(stepProgress(state.progress, direction, stops), { announce: true });
   }
 
+  // Keep the linear phase so reversing direction retraces the same two-second fade.
+  const themeDuration = 2000;
+  let phase = 0, themeFrame, weatherNight;
+  function renderTheme(value) {
+    phase = value;
+    const level = value * value * (3 - 2 * value);
+    state.nightLevel = level;
+    const night = level >= .5;
+    if (night !== weatherNight) {
+      weatherNight = night;
+      document.querySelector('.weather-icon').textContent = night ? '☾' : '☀';
+      document.querySelector('#world-time').textContent = night ? 'A little wonder after dark' : 'A good day to explore';
+    }
+    document.documentElement.style.setProperty('--night', String(level));
+    mountain?.world?.setNightLevel(level);
+  }
+
+  function transitionTheme() {
+    cancelAnimationFrame(themeFrame);
+    const target = Number(state.night);
+    if (!mountain || state.paused || target === phase) return renderTheme(target);
+    const from = phase, start = performance.now();
+    const direction = state.night ? 1 : -1;
+    const end = start + Math.abs(target - from) * themeDuration;
+    function tick(now) {
+      if (now >= end) return renderTheme(target);
+      const elapsed = Math.max(0, now - start);
+      renderTheme(from + direction * elapsed / themeDuration);
+      themeFrame = requestAnimationFrame(tick);
+    }
+    themeFrame = requestAnimationFrame(tick);
+  }
+
   function applyTheme(night) {
     state.night = night;
     document.documentElement.dataset.theme = night ? 'night' : 'day';
@@ -68,14 +101,13 @@ export function mountPortfolio() {
     theme.setAttribute('aria-label', night ? 'Switch to day' : 'Switch to night');
     theme.setAttribute('aria-pressed', String(night));
     theme.querySelector('use').setAttribute('href', night ? '#i-sun' : '#i-moon');
-    document.querySelector('.weather-icon').textContent = night ? '☾' : '☀';
-    document.querySelector('#world-time').textContent = night ? 'A little wonder after dark' : 'A good day to explore';
-    mountain?.world?.setNight(night);
+    transitionTheme();
   }
 
   function applyMotion() {
     state.reduced = preference.matches;
     state.paused = manualPaused || state.reduced;
+    if (state.paused && phase !== Number(state.night)) transitionTheme();
     motion.disabled = state.reduced;
     motion.setAttribute('aria-pressed', String(state.paused));
     motion.setAttribute('aria-label', state.reduced ? 'Reduced motion is enabled' :
@@ -136,6 +168,8 @@ export function mountPortfolio() {
     restore: () => mountain.world?.setProgress(state.progress),
   });
   function dispose() {
+    cancelAnimationFrame(themeFrame);
+    document.documentElement.style.removeProperty('--night');
     lifetime.abort();
     unbindLifecycle();
     preference.removeEventListener('change', applyMotion);

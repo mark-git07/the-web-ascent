@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import { heightAt, sampleTrail, clampProgress } from '../lib/core.js';
 import { createHiker, createTrailWalker } from './hiker.js';
+import { createFlameMaterial } from './campfire.js';
 import { createIslandData } from './terrain.js';
 import { createWildlife, deerClearings } from './wildlife.js';
 
@@ -23,7 +24,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   scene.fog=new THREE.FogExp2(0xe6f0e8,.012);
   const camera=new THREE.PerspectiveCamera(39,1,.1,180);
   const world=new THREE.Group();scene.add(world);
-  const materials=[],geometries=[],lights=[],windows=[];
+  const materials=[],geometries=[],windows=[];
   const material=(color,extra={})=>{const m=new THREE.MeshStandardMaterial({color,roughness:.95,flatShading:true,...extra});materials.push(m);return m;};
   const wood=material('#88664a'),woodLight=material('#c5a17c'),rock=material('#788477'),dark=material('#304c3a');
   function mesh(geometry,mat,parent=world){geometries.push(geometry);const m=new THREE.Mesh(geometry,mat);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
@@ -91,8 +92,9 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   tent.name='Base camp tent';
   tent.geometry.computeBoundingBox();
 
-  // Place the lookout beside the hiker, with the back of the deck level with the hillside.
-  const lookout=station(3,{side:-1.25,markerHeight:2.85,hitRadius:1.04,hitHeight:1.05});
+  // Set the lookout downhill of the bend so the hiker passes above the telescope.
+  const lookoutShift=2.35,lookoutSide=-1.75;
+  const lookout=station(3,{shift:lookoutShift,side:lookoutSide,markerHeight:5.18,hitRadius:1.04,hitHeight:1.05});
   const treeCandidates=[];
   for(let attempt=0;attempt<3000&&treeCandidates.length<128;attempt++){
     const x=random()*22-11,z=random()*16.5-9.1,r=Math.hypot((x+.3)/11.4,(z+.6)/8.7),y=heightAt(x,z);
@@ -105,6 +107,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   const canopyRadius=Math.max(...tiers.map(tier=>tier.r));
   // Two open planting sites on the adjacent slope, clear of the trail and deer.
   const plantingSites=[[-3.72,-4.45],[-4.56,-3.09]];
+  const bendHeight=sampleTrail(.63).y;
   const treeData=treeCandidates.filter(tree=>{
     const {x,y,z,s}=tree;
     const local=tent.worldToLocal(new THREE.Vector3(x,0,z));
@@ -113,10 +116,15 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
 
     // Protect both the platform and the downhill sightline to it.
     const top=tiers.at(-1);
-    const tip=lookout.worldToLocal(new THREE.Vector3(x,y+(top.y+top.h/2)*s,z));
+    const treeTop=y+(top.y+top.h/2)*s;
+    const tip=lookout.worldToLocal(new THREE.Vector3(x,treeTop,z));
     // Low pines farther downhill sit below the camera's line to the front edge.
     const sightline=.35+.25*Math.max(0,tip.z-.56);
-    if(tip.z>-.55 && Math.abs(tip.x)<1.05+canopyRadius*s && tip.y>sightline){
+    const blocksDeck=tip.z>-.55 && Math.abs(tip.x)<1.05+canopyRadius*s && tip.y>sightline;
+    // Keep tall pines between the deck and trail out of the hiker's sightline.
+    const blocksHiker=tip.z> -lookoutShift && tip.z<=-.55 &&
+      tip.x> -1.05 && tip.x< -lookoutSide+canopyRadius*s && treeTop>bendHeight;
+    if(blocksDeck||blocksHiker){
       const site=plantingSites.shift();
       if(!site)return false;
       [tree.x,tree.z]=site;
@@ -138,9 +146,43 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
 
   const tentOpening=triangularPrism(.79,.67,.012,material('#3e5342'),camp);tentOpening.position.set(0,.01,.611);
   for(const x of [-.72,.72])for(const z of [-.66,.65])beam([x,0,z],[x*.6,.45,z*.8],.012,woodLight,camp);
-  const fire=mesh(new THREE.IcosahedronGeometry(.13,0),material('#ffb35c',{emissive:'#fa8845',emissiveIntensity:.8}),camp);fire.position.set(1,.12,.45);
-  for(let i=0;i<6;i++){const a=i/6*Math.PI*2;const stone=mesh(new THREE.DodecahedronGeometry(.08,0),rock,camp);stone.position.set(1+Math.cos(a)*.22,.05,.45+Math.sin(a)*.22);}
-  const fireLight=new THREE.PointLight('#ffb769',.8,3,2);fireLight.position.copy(fire.position).add(new THREE.Vector3(0,.2,0));camp.add(fireLight);lights.push(fireLight);
+  // Anchor props to the rendered triangles on the slope.
+  function placeOnGround(parent,name,x,z){
+    const group=new THREE.Group();
+    group.name=name;
+    const above=parent.localToWorld(new THREE.Vector3(x,1,z));
+    const [ground]=new THREE.Raycaster(above,new THREE.Vector3(0,-1,0)).intersectObject(terrain,false);
+    const groundY=ground?.point.y??heightAt(above.x,above.z);
+    group.position.set(x,groundY-parent.position.y,z);
+    parent.add(group);
+    return group;
+  }
+
+  const pit=placeOnGround(camp,'Base camp fire',1.2,0);
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4;
+    const stone=mesh(new THREE.DodecahedronGeometry(.08,0),rock,pit);
+    stone.position.set(Math.cos(a)*.22,.045,Math.sin(a)*.22);
+    stone.rotation.y=a;
+  }
+  const charredWood=material('#47291c');
+  for(const side of [-1,1])beam([-.16,.038,side*.08],[.16,.038,side*.08],.044,charredWood,pit);
+  beam([-.065,.11,-.16],[.065,.11,.16],.037,charredWood,pit);
+  const flames=mesh(new THREE.PlaneGeometry(1,1),createFlameMaterial(),pit);
+  flames.visible=false;
+  flames.name='Flames';
+  flames.position.y=.095;
+  flames.castShadow=flames.receiveShadow=false;
+  const fireLight=new THREE.PointLight('#ffab55',0,3,2);
+  fireLight.position.y=.32;
+  pit.add(fireLight);
+  function updateFire(time,strength){
+    flames.visible=strength>0;
+    flames.material.uniforms.strength.value=strength;
+    flames.material.uniforms.time.value=time;
+    const flicker=1+.08*Math.sin(8*time)+.05*Math.sin(13.04*time)+.03*Math.sin(23*time);
+    fireLight.intensity=2*flicker*strength;
+  }
   beam([-.9,.08,.8],[-.35,.08,.8],.09,wood,camp);
   const lampMat=material('#fff0a5',{emissive:'#ffb75a',emissiveIntensity:.22});
   // Set the cabin beside the hiker at the story stop, with a footing on the downhill side.
@@ -165,10 +207,8 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   deck.name='Observatory deck';
   for(let i=0;i<10;i++)box(.177,.028,1.12,woodLight,lookout,(i-4.5)*.184,.414,0);
   for(const x of [-.85,.85]){
-    box(.09,1.04,.09,wood,lookout,x,-.19,.48);
-    box(.065,.46,.065,wood,lookout,x,.65,-.49);
+    for(const z of [-.48,.48])box(.09,1.04,.09,wood,lookout,x,-.19,z);
   }
-  beam([-.85,.87,-.49],[.85,.87,-.49],.032,wood,lookout);
 
   // A low brass pivot and three splayed legs keep the barrel silhouette clear.
   const graphite=material('#223137',{metalness:.25,roughness:.45});
@@ -204,26 +244,14 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   const glass=material('#5bc3db',{emissive:'#246b91',emissiveIntensity:.5,roughness:.15,metalness:.18});
   barrel(.166,.012,.868,glass).name='Telescope objective';
   const summit=station(4);
-  // Each summit prop sits at its own height on the sloping terrain.
-  function placeOnSummit(name,x,z){
-    const group=new THREE.Group();
-    group.name=name;
-    const above=summit.localToWorld(new THREE.Vector3(x,1,z));
-    const [ground]=new THREE.Raycaster(above,new THREE.Vector3(0,-1,0)).intersectObject(terrain,false);
-    const groundY=ground?.point.y??heightAt(above.x,above.z);
-    group.position.set(x,groundY-summit.position.y,z);
-    summit.add(group);
-    return group;
-  }
-
-  const flagStand=placeOnSummit('Summit flag',.66,-.36);
+  const flagStand=placeOnGround(summit,'Summit flag',.66,-.36);
   const pole=cylinder(.023,1.5,wood,flagStand,0,.71,0);
   const flagGeometry=new THREE.PlaneGeometry(.58,.33,9,3),flag=mesh(flagGeometry,material('#d98b52',{side:THREE.DoubleSide}),flagStand);flag.position.set(.29,1.22,0);
   const flagBase=Float32Array.from(flagGeometry.attributes.position.array);
   // The outer edge of the cloth extends past the summit's original hit area.
   pole.userData.station=flag.userData.station=4;
   hitObjects.push(pole,flag);
-  const cairn=placeOnSummit('Summit cairn',.30,.12);
+  const cairn=placeOnGround(summit,'Summit cairn',.30,.12);
   let base=-.05; // Embed the bottom rock and let adjacent facets overlap slightly.
   for(let i=0;i<5;i++){
     const radius=.12-i*.013,halfHeight=.85*radius;
@@ -234,12 +262,29 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   // Quiet atmospheric motion; it is optional and fully respects reduced motion.
   const wildlife=createWildlife(world);
   const clouds=[];
-  const starPositions=[];for(let i=0;i<180;i++)starPositions.push((random()-.5)*130,16+random()*45,(random()-.5)*130);
-  const starGeo=new THREE.BufferGeometry();starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPositions,3));geometries.push(starGeo);
-  const starMaterial=new THREE.PointsMaterial({color:'#e1f0df',size:.12,transparent:true,opacity:.9});materials.push(starMaterial);const stars=new THREE.Points(starGeo,starMaterial);stars.visible=false;scene.add(stars);
-  let targetProgress=0,progress=0,night=false,paused=reducedMotion,motionTime=0,frame=0,last=performance.now(),disposed=false,dirty=true;
+  let targetProgress=0,progress=0,nightLevel=0,paused=reducedMotion,motionTime=0,frame=0,last=performance.now(),disposed=false,dirty=true;
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),cameraTarget=new THREE.Vector3();
-  function setNight(value){night=!!value;scene.fog.color.set(night?'#163337':'#e6f0e8');hemisphere.intensity=night?.7:1.55;hemisphere.color.set(night?'#a8c4df':'#f4f9ef');hemisphere.groundColor.set(night?'#304f46':'#526e50');sun.intensity=night?.72:2.15;sun.color.set(night?'#aac9ee':'#fff3d8');fill.intensity=night?.3:.40;renderer.toneMappingExposure=night?1.08:.96;lampMat.emissiveIntensity=night?1.8:.22;fireLight.intensity=night?2:.8;stars.visible=night;dirty=true;}
+  // Cache both endpoints in Three.js's linear color space.
+  const lighting = [
+    [scene.fog.color, '#163337'],
+    [hemisphere.color, '#a8c4df'],
+    [hemisphere.groundColor, '#304f46'],
+    [sun.color, '#aac9ee'],
+  ].map(([color, night]) => ({ color, day: color.clone(), night: new THREE.Color(night) }));
+
+  function setNightLevel(level){
+    nightLevel=level;
+    for(const {color,day,night} of lighting)color.lerpColors(day,night,level);
+    const {lerp}=THREE.MathUtils;
+    hemisphere.intensity=lerp(1.55,.7,level);
+    sun.intensity=lerp(2.15,.72,level);
+    fill.intensity=lerp(.40,.3,level);
+    renderer.toneMappingExposure=lerp(.96,1.08,level);
+    lampMat.emissiveIntensity=lerp(.22,1.8,level);
+    hiker.setNightLevel(level);
+    updateFire(motionTime,level);
+    if(paused)dirty=true;
+  }
   function resize(){const r=canvas.parentElement.getBoundingClientRect();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();dirty=true;}
   function updateCamera(){const a=2.1-progress*Math.PI*1.75,r=(24-progress*2)*Math.max(1,1.6/camera.aspect);cameraTarget.set(-.5,1.5+progress*1.8,-1);camera.position.set(cameraTarget.x+Math.cos(a)*r,cameraTarget.y+12-progress*1.2,cameraTarget.z+Math.sin(a)*r);camera.lookAt(cameraTarget);}
   function render(now){
@@ -247,7 +292,8 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
     const old=progress;progress=reducedMotion?targetProgress:THREE.MathUtils.lerp(progress,targetProgress,1-Math.exp(-dt*3));if(Math.abs(progress-targetProgress)<.0001)progress=targetProgress;
     if(paused&&!dirty&&old===progress)return;
     hiker.update(walker.advance(dt,paused));
-    if(!paused){motionTime+=dt;wildlife.update(motionTime);clouds.forEach((g,i)=>g.position.x+=(.015+i*.003)*dt);const pos=flagGeometry.attributes.position;for(let i=0;i<pos.count;i++){const x=flagBase[i*3];pos.array[i*3+2]=.045*Math.sin(motionTime*2.1+x*9)*(x+.29)/.58;}pos.needsUpdate=true;flagGeometry.computeVertexNormals();fire.scale.setScalar(1+.12*Math.sin(motionTime*5));}
+    if(!paused){motionTime+=dt;wildlife.update(motionTime);clouds.forEach((g,i)=>g.position.x+=(.015+i*.003)*dt);const pos=flagGeometry.attributes.position;for(let i=0;i<pos.count;i++){const x=flagBase[i*3];pos.array[i*3+2]=.045*Math.sin(motionTime*2.1+x*9)*(x+.29)/.58;}pos.needsUpdate=true;flagGeometry.computeVertexNormals();}
+    if(!paused && nightLevel>0)updateFire(motionTime,nightLevel);
     const cameraChanged=dirty||old!==progress;
     updateCamera();
     renderer.render(scene,camera);dirty=false;
@@ -259,9 +305,12 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   resize();updateCamera();frame=requestAnimationFrame(render);
   return {
     setProgress(value,{walk=false}={}){targetProgress=clampProgress(value);walker.seek(targetProgress,{walk});hiker.update(walker.pose());dirty=true;},
-    setNight,
+    setNightLevel,
     setPaused(value){paused=!!value;dirty=true;},
-    setReducedMotion(value){reducedMotion=!!value;paused=!!value;dirty=true;},
+    setReducedMotion(value){
+      reducedMotion=!!value;paused=!!value;
+      dirty=true;
+    },
     resize,
     pick(x,y){const r=canvas.getBoundingClientRect();pointer.set((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1);raycaster.setFromCamera(pointer,camera);return pickVisibleLandmark(raycaster,hitObjects,terrain);},
     dispose(){disposed=true;cancelAnimationFrame(frame);hiker.dispose();wildlife.dispose();scene.traverse(o=>{if(o.isMesh&&o.material){for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose();}});for(const g of new Set(geometries))g.dispose();for(const m of new Set(materials))m.dispose();renderer.dispose();},
