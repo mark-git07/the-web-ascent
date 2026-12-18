@@ -176,12 +176,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   const fireLight=new THREE.PointLight('#ffab55',0,3,2);
   fireLight.position.y=.32;
   pit.add(fireLight);
-  const fireFadeSeconds=2;
-  let fireProgress=0;
-  function updateFire(time,progress){
-    // Keep linear progress so a quick theme change reverses the existing fade.
-    fireProgress=THREE.MathUtils.clamp(progress,0,1);
-    const strength=THREE.MathUtils.smoothstep(fireProgress,0,1);
+  function updateFire(time,strength){
     flames.visible=strength>0;
     flames.material.uniforms.strength.value=strength;
     flames.material.uniforms.time.value=time;
@@ -267,22 +262,28 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   // Quiet atmospheric motion; it is optional and fully respects reduced motion.
   const wildlife=createWildlife(world);
   const clouds=[];
-  let targetProgress=0,progress=0,night=false,paused=reducedMotion,motionTime=0,frame=0,last=performance.now(),disposed=false,dirty=true;
+  let targetProgress=0,progress=0,nightLevel=0,paused=reducedMotion,motionTime=0,frame=0,last=performance.now(),disposed=false,dirty=true;
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),cameraTarget=new THREE.Vector3();
-  function setNight(value){
-    night=!!value;
-    scene.fog.color.set(night?'#163337':'#e6f0e8');
-    hemisphere.intensity=night?.7:1.55;
-    hemisphere.color.set(night?'#a8c4df':'#f4f9ef');
-    hemisphere.groundColor.set(night?'#304f46':'#526e50');
-    sun.intensity=night?.72:2.15;
-    sun.color.set(night?'#aac9ee':'#fff3d8');
-    fill.intensity=night?.3:.40;
-    renderer.toneMappingExposure=night?1.08:.96;
-    lampMat.emissiveIntensity=night?1.8:.22;
-    if(paused)updateFire(motionTime,night?1:0);
-    hiker.setNight(night);
-    dirty=true;
+  // Cache both endpoints in Three.js's linear color space.
+  const lighting = [
+    [scene.fog.color, '#163337'],
+    [hemisphere.color, '#a8c4df'],
+    [hemisphere.groundColor, '#304f46'],
+    [sun.color, '#aac9ee'],
+  ].map(([color, night]) => ({ color, day: color.clone(), night: new THREE.Color(night) }));
+
+  function setNightLevel(level){
+    nightLevel=level;
+    for(const {color,day,night} of lighting)color.lerpColors(day,night,level);
+    const {lerp}=THREE.MathUtils;
+    hemisphere.intensity=lerp(1.55,.7,level);
+    sun.intensity=lerp(2.15,.72,level);
+    fill.intensity=lerp(.40,.3,level);
+    renderer.toneMappingExposure=lerp(.96,1.08,level);
+    lampMat.emissiveIntensity=lerp(.22,1.8,level);
+    hiker.setNightLevel(level);
+    updateFire(motionTime,level);
+    if(paused)dirty=true;
   }
   function resize(){const r=canvas.parentElement.getBoundingClientRect();renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix();dirty=true;}
   function updateCamera(){const a=2.1-progress*Math.PI*1.75,r=(24-progress*2)*Math.max(1,1.6/camera.aspect);cameraTarget.set(-.5,1.5+progress*1.8,-1);camera.position.set(cameraTarget.x+Math.cos(a)*r,cameraTarget.y+12-progress*1.2,cameraTarget.z+Math.sin(a)*r);camera.lookAt(cameraTarget);}
@@ -292,10 +293,7 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
     if(paused&&!dirty&&old===progress)return;
     hiker.update(walker.advance(dt,paused));
     if(!paused){motionTime+=dt;wildlife.update(motionTime);clouds.forEach((g,i)=>g.position.x+=(.015+i*.003)*dt);const pos=flagGeometry.attributes.position;for(let i=0;i<pos.count;i++){const x=flagBase[i*3];pos.array[i*3+2]=.045*Math.sin(motionTime*2.1+x*9)*(x+.29)/.58;}pos.needsUpdate=true;flagGeometry.computeVertexNormals();}
-    if(!paused && (night || fireProgress>0)){
-      const step=dt/fireFadeSeconds;
-      updateFire(motionTime,fireProgress+(night?step:-step));
-    }
+    if(!paused && nightLevel>0)updateFire(motionTime,nightLevel);
     const cameraChanged=dirty||old!==progress;
     updateCamera();
     renderer.render(scene,camera);dirty=false;
@@ -307,11 +305,10 @@ export function createWorld(canvas,{chapters,onMarkers,reducedMotion=false}={}) 
   resize();updateCamera();frame=requestAnimationFrame(render);
   return {
     setProgress(value,{walk=false}={}){targetProgress=clampProgress(value);walker.seek(targetProgress,{walk});hiker.update(walker.pose());dirty=true;},
-    setNight,
+    setNightLevel,
     setPaused(value){paused=!!value;dirty=true;},
     setReducedMotion(value){
       reducedMotion=!!value;paused=!!value;
-      if(reducedMotion)updateFire(motionTime,night?1:0);
       dirty=true;
     },
     resize,

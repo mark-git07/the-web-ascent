@@ -156,7 +156,7 @@ export function createHiker(parent){
   // The grip shares the wrist transform, without inheriting the palm's oval scale.
   const flashlight=new THREE.Group();
   flashlight.name='Flashlight';
-  const brass=mat('#eda843');
+  const brass=mat('#eda843'),grip=mat('#26362e');
   brass.emissive.set('#8a521c');
   const lens=new THREE.MeshBasicMaterial({color:'#fff9cf',toneMapped:false});
   materials.add(lens);
@@ -165,9 +165,9 @@ export function createHiker(parent){
     part.rotation.x=Math.PI/2;
     part.position.z=z;
   }
-  barrel(.036,.036,.21,.008,black);
+  barrel(.036,.036,.21,.008,grip);
   barrel(.072,.04,.08,.125,brass);
-  barrel(.074,.074,.035,.18,black);
+  barrel(.074,.074,.035,.18,grip);
   oval(.064,.064,.034,lens,flashlight,0,0,.2);
   const light=new THREE.SpotLight('#ffe6a8',7,3.3,.32,.66,2);
   light.position.set(0,0,.215);
@@ -189,9 +189,15 @@ export function createHiker(parent){
   beam.position.z=.21+1.65/2;
   beam.castShadow=beam.receiveShadow=false;
 
-  function setNight(night){
-    if(night)hands[0].add(flashlight);
-    else flashlight.removeFromParent();
+  const torchMaterials=[grip,brass,lens,haze];
+  for(const material of torchMaterials)material.transparent=true;
+  let nightLevel=0;
+  function setNightLevel(level){
+    nightLevel=level;
+    if(level>0 && !flashlight.parent)hands[0].add(flashlight);
+    if(level===0)flashlight.removeFromParent();
+    light.intensity=7*level;
+    for(const material of torchMaterials)material.opacity=level;
   }
   function update(pose){
     const size=pose.size??1;group.scale.setScalar(size);group.position.set(pose.position.x,pose.position.y,pose.position.z);group.rotation.y=pose.heading;
@@ -199,14 +205,14 @@ export function createHiker(parent){
     torso.updateMatrix();
     pose.legs.forEach((leg,i)=>{const local=p=>{const dx=p.x-pose.position.x,dz=p.z-pose.position.z,c=Math.cos(pose.heading),s=Math.sin(pose.heading);return v((dx*c-dz*s)/size,(p.y-pose.position.y)/size,(dx*s+dz*c)/size);};const hip=local(leg.hip),knee=local(leg.knee),ankle=local(leg.ankle);segment(thighs[i],hip,knee);segment(shins[i],knee,ankle);knees[i].position.set(knee.x,knee.y,knee.z);boots[i].position.set(ankle.x,ankle.y,ankle.z);boots[i].rotation.set(pose.feet[i].pitch,pose.feet[i].yaw-pose.heading,0,'YXZ');});
     pose.arms.forEach((arm,i)=>{
-      const holding=i===0 && flashlight.parent===hands[0];
-      const swing=holding ? .25+.25*arm.swing : arm.swing;
-      const forearm=holding ? 1.58+.15*arm.swing : swing+arm.bend;
+      const gripAmount=i===0 ? nightLevel : 0;
+      const swing=THREE.MathUtils.lerp(arm.swing,.25+.25*arm.swing,gripAmount);
+      const forearm=THREE.MathUtils.lerp(arm.swing+arm.bend,1.58+.15*arm.swing,gripAmount);
       const side=i===0?-1:1,s=v(side*.212,.405,.012),elbow=v(side*.235,s.y-.235*Math.cos(swing),s.z+.235*Math.sin(swing));
       const wrist=v(side*.225,elbow.y-.215*Math.cos(forearm),elbow.z+.215*Math.sin(forearm));
       const transform=p=>{const a=new THREE.Vector3(p.x,p.y,p.z).applyMatrix4(torso.matrix);return v(a.x,a.y,a.z);};
       const joint=transform(elbow);elbows[i].position.set(joint.x,joint.y,joint.z);segment(uppers[i],transform(s),joint);segment(lowers[i],transform(elbow),transform(wrist));const hand=transform(wrist);hands[i].position.set(hand.x,hand.y-.025,hand.z);
-      if(holding){
+      if(gripAmount>0){
         // Aim down the path, lifting the beam a little on steep ascents.
         const ahead=1.55;
         const ground=heightAt(pose.position.x+ahead*Math.sin(pose.heading),pose.position.z+ahead*Math.cos(pose.heading));
@@ -217,5 +223,5 @@ export function createHiker(parent){
     });
   }
   update(sampleHikerPose(0));
-  return {group,update,setNight,dispose(){parent.remove(group);for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
+  return {group,update,setNightLevel,dispose(){parent.remove(group);for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
 }

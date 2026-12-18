@@ -49,6 +49,7 @@ test('navigation and theme changes made during loading reach the real scene',asy
   await ready();frame();
   const hiker=gpu.lastScene.getObjectByName('Uphill hiker'),position=sampleTrail(.48);
   expect(hiker.position.x).toBeCloseTo(position.x,5);expect(hiker.position.z).toBeCloseTo(position.z,5);
+  frame(performance.now()+2100);
   expect(gpu.lastScene.fog.color.getHexString()).toBe('163337');
   view.unmount();expect(gpu.active.size).toBe(0);
 });
@@ -108,8 +109,9 @@ test('the tent at Base camp stays clear of tree trunks and branches', async () =
   }
 });
 
-function campfireClock() {
-  let now = performance.now();
+function sceneClock() {
+  let now = Math.ceil(performance.now());
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
   frame(now);
   return ms => {
     // The scene caps each simulation step at 50 ms.
@@ -124,7 +126,7 @@ function campfireClock() {
 test('the campfire stays grounded and its flames and light respect motion controls', async () => {
   mount();
   await ready();
-  const advance = campfireClock();
+  const advance = sceneClock();
   const scene = gpu.lastScene;
   scene.updateMatrixWorld(true);
   const pit = scene.getObjectByName('Base camp fire');
@@ -164,7 +166,7 @@ test('the campfire stays grounded and its flames and light respect motion contro
 test('campfire fades in and out over two seconds and reverses from its current strength', async () => {
   mount();
   await ready();
-  const advance = campfireClock();
+  const advance = sceneClock();
   const pit = gpu.lastScene.getObjectByName('Base camp fire');
   const flames = pit.getObjectByName('Flames');
   const light = pit.getObjectByProperty('isPointLight', true);
@@ -192,11 +194,57 @@ test('campfire fades in and out over two seconds and reverses from its current s
   expect(light.intensity).toBe(0);
 });
 
+test('the sky, mountain and lights share the fire fade through a reversal', async () => {
+  mount();
+  await ready();
+  const advance = sceneClock();
+  const scene = gpu.lastScene;
+  const sky = () => Number(document.documentElement.style.getPropertyValue('--night'));
+  const sun = scene.getObjectByProperty('isDirectionalLight', true);
+  const fire = scene.getObjectByName('Flames').material.uniforms.strength;
+  const toggle = theme => fireEvent.click(screen.getByRole('button', { name: 'Switch to ' + theme }));
+  toggle('night');
+  advance(1000);
+  expect(sky()).toBeCloseTo(.5);
+  expect(fire.value).toBeCloseTo(sky());
+  expect(sun.intensity).toBeCloseTo((2.15 + .72) / 2);
+  expect(scene.fog.color.getHexString()).not.toBe('163337');
+  expect(scene.fog.color.getHexString()).not.toBe('e6f0e8');
+  expect(scene.getObjectByProperty('isSpotLight', true).intensity).toBeCloseTo(3.5);
+  toggle('day');
+  advance(50);
+  expect(sky()).toBeLessThan(.5);
+  expect(sky()).toBeGreaterThan(.45);
+  expect(fire.value).toBeCloseTo(sky());
+  advance(950);
+  expect(sky()).toBe(0);
+  expect(scene.fog.color.getHexString()).toBe('e6f0e8');
+  expect(sun.intensity).toBeCloseTo(2.15);
+  toggle('night');
+  advance(400);
+  setReducedMotion(true);
+  expect(sky()).toBe(1);
+  expect(scene.fog.color.getHexString()).toBe('163337');
+  expect(fire.value).toBe(1);
+});
+
+test('the fallback sky fades without WebGL and stops when the page unmounts', () => {
+  window.history.replaceState({}, '', '/?view=lite');
+  const view = mount();
+  const advance = sceneClock();
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to night' }));
+  advance(1000);
+  expect(Number(document.documentElement.style.getPropertyValue('--night'))).toBeCloseTo(.5);
+  view.unmount();
+  expect(frames.size).toBe(0);
+  expect(document.documentElement.style.getPropertyValue('--night')).toBe('');
+});
+
 test('the night flashlight follows the hand and lights the way ahead', async () => {
   localStorage.setItem('ascent-theme', 'night');
   mount();
   await ready();
-  frame();
+  const advance = sceneClock();
   const hiker = gpu.lastScene.getObjectByName('Uphill hiker');
   const hand = hiker.getObjectByName('Right hand');
   const flashlight = hiker.getObjectByName('Flashlight');
@@ -216,7 +264,10 @@ test('the night flashlight follows the hand and lights the way ahead', async () 
   }
   expect(position(light).distanceTo(start)).toBeGreaterThan(1);
   fireEvent.click(screen.getByRole('button', { name: 'Switch to day' }));
-  frame();
+  advance(1000);
+  expect(light.intensity).toBeCloseTo(3.5);
+  advance(1000);
+  expect(light.intensity).toBe(0);
   expect(hiker.getObjectByName('Flashlight')).toBeUndefined();
 });
 
