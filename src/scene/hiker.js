@@ -96,62 +96,210 @@ export function createTrailWalker({size=.85}={}){
   };
 }
 
-// Softly tapered limbs and a sculpted boot silhouette, rather than box-shaped joints.
+// A stack of rings gives the clothing a tailored silhouette and folded cuffs.
+function profileGeometry(profile,sides=16){
+  return new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),sides);
+}
+
+// Form soft canvas corners while keeping the wide panels of the pack flat.
+function paddedBox(width,height,depth,radius){
+  const geometry=new THREE.BoxGeometry(2,2,2,5,5,5);
+  const {position,normal}=geometry.attributes;
+  const corner=new THREE.Vector3();
+  const inset=n=>Math.sign(n)*Math.max(0,Math.abs(n)-.2);
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    corner.set(inset(x),inset(y),inset(z)).normalize();
+    normal.setXYZ(i,corner.x,corner.y,corner.z);
+    position.setXYZ(i,
+      Math.sign(x)*(width/2-radius)+corner.x*radius,
+      Math.sign(y)*(height/2-radius)+corner.y*radius,
+      Math.sign(z)*(depth/2-radius)+corner.z*radius);
+  }
+  return geometry;
+}
+
+// Pieces sewn to the jacket move together. Bake their colors and transforms
+// once so the extra details cost a single draw call on the trail.
+function combineOutfit(torso,geometries){
+  const positions=[],normals=[],colors=[],indices=[];
+  torso.updateMatrixWorld(true);
+  torso.traverse(part=>{
+    if(!part.isMesh)return;
+    const geometry=part.geometry.applyMatrix4(part.matrixWorld);
+    geometries.delete(geometry);
+    const {position,normal}=geometry.attributes;
+    const start=positions.length/3;
+    positions.push(...position.array);
+    normals.push(...normal.array);
+    for(let i=0;i<position.count;i++)part.material.color.toArray(colors,colors.length);
+    const count=geometry.index?.count??position.count;
+    for(let i=0;i<count;i++)indices.push(start+(geometry.index?geometry.index.getX(i):i));
+  });
+  torso.clear();
+  const result=new THREE.BufferGeometry();
+  result.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  result.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  result.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  result.setIndex(indices);
+  return result;
+}
+
 export function createHiker(parent){
   const group=new THREE.Group();group.name='Uphill hiker';parent.add(group);
   const geometries=new Set(),materials=new Set();
   const mat=color=>{const m=new THREE.MeshStandardMaterial({color,roughness:.88});materials.add(m);return m;};
-  const jacket=mat('#32658a'),jacketLight=mat('#447b9d'),pants=mat('#283d50'),skin=mat('#dbac83'),hair=mat('#4b3427'),cap=mat('#c9633e'),pack=mat('#687c3d'),packDark=mat('#465a2c'),strap=mat('#b2a16b'),boot=mat('#876345'),sole=mat('#343c35'),black=mat('#26362e');
+  const jacket=mat('#397afa'),jacketLight=mat('#528dff'),cuff=mat('#2656b4');
+  const pants=mat('#414f6c'),skin=mat('#ffbf8a'),hair=mat('#623726'),cap=mat('#ff6124');
+  const pack=mat('#a2b82c'),packDark=mat('#8f9d29'),flap=mat('#bfd345'),leather=mat('#ff9943');
+  const boot=mat('#cb8848'),sole=mat('#40404a'),black=mat('#253042');
   function mesh(g,m,p=group){geometries.add(g);const o=new THREE.Mesh(g,m);o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
-  function oval(rx,ry,rz,m,p,x=0,y=0,z=0){const o=mesh(new THREE.SphereGeometry(1,16,12),m,p);o.scale.set(rx,ry,rz);o.position.set(x,y,z);return o;}
-  function link(top,bottom,m){return mesh(new THREE.CylinderGeometry(top,bottom,1,12),m);}
+  function oval(rx,ry,rz,m,p,x=0,y=0,z=0){const o=mesh(new THREE.SphereGeometry(1,12,8),m,p);o.scale.set(rx,ry,rz);o.position.set(x,y,z);return o;}
+  function link(top,bottom,m){
+    return mesh(profileGeometry([[bottom,-.5],[bottom*1.1,-.42],[bottom*1.02,-.35],
+      [bottom*1.14,-.26],[(top+bottom)*.55,.1],[top,.43],[top*.96,.5]],12),m);
+  }
   function segment(o,a,b){const start=new THREE.Vector3(a.x,a.y,a.z),end=new THREE.Vector3(b.x,b.y,b.z);o.position.copy(start).add(end).multiplyScalar(.5);o.scale.y=start.distanceTo(end);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),start.sub(end).normalize());}
-  function bootGeometry(yScale=1){
-    const sections=bootSections,vertices=[],indices=[];
-    for(const [z,width,low,high] of sections)for(let k=0;k<12;k++){const a=k/12*Math.PI*2;vertices.push(Math.cos(a)*width,(low+(high-low)*(.5+.5*Math.sin(a)))*yScale,z);}
-    for(let j=0;j<sections.length-1;j++)for(let k=0;k<12;k++){const a=j*12+k,b=j*12+(k+1)%12,c=a+12,e=b+12;indices.push(a,b,c,b,e,c);}
-    for(const [j,reverse] of [[0,true],[sections.length-1,false]]){const center=vertices.length/3;const s=sections[j];vertices.push(0,(s[2]+s[3])*.5*yScale,s[0]);for(let k=0;k<12;k++){const a=j*12+k,b=j*12+(k+1)%12;indices.push(center,reverse?b:a,reverse?a:b);}}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setIndex(indices);g.computeVertexNormals();return g;
+  // Both boot layers share the contact profile used by the gait solver.
+  function bootGeometry(tread){
+    const vertices=[],indices=[];
+    const curve=n=>Math.sign(n)*Math.pow(Math.abs(n),tread ? .38 : .63);
+    for(const [z,width,low,high] of bootSections){
+      const base=low*.28;
+      const bottom=tread?base:base+.024,top=tread?base+.035:high+.015;
+      for(let k=0;k<12;k++){
+        const a=k*Math.PI/6;
+        vertices.push(width*curve(Math.cos(a))*(tread?1.06:1),
+          bottom+(top-bottom)*(.5+.5*curve(Math.sin(a))),z);
+      }
+    }
+    const last=bootSections.length-1;
+    for(let j=0;j<last;j++)for(let k=0;k<12;k++){
+      const a=j*12+k,b=j*12+(k+1)%12;
+      indices.push(a,b,a+12,b,b+12,a+12);
+    }
+    for(let k=1;k<11;k++){
+      const end=last*12;
+      indices.push(0,k+1,k,end,end+k,end+k+1);
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    return g;
   }
-  const torso=new THREE.Group();group.add(torso);
-  oval(.19,.115,.115,pants,torso,0,0,0);
-  // Jacket is fitted at the waist, with a rounded shoulder line.
-  const profile=[[.148,.025],[.16,.06],[.17,.18],[.19,.32],[.20,.39],[.186,.43],[.13,.47],[.064,.48]];
-  const jacketBody=mesh(new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),24),jacket,torso);jacketBody.scale.z=.70;
-  for(const side of [-1,1])oval(.078,.082,.078,jacket,torso,side*.208,.405,.012);
-  const zip=mesh(new THREE.CylinderGeometry(.007,.007,.34,6),strap,torso);zip.position.set(0,.23,.139);
-  oval(.065,.045,.06,skin,torso,0,.48,.025);
-  const head=new THREE.Group();head.position.set(0,.605,.025);torso.add(head);
-  oval(.104,.135,.10,skin,head,0,0,0);
-  oval(.105,.105,.098,hair,head,0,.032,-.018);
-  oval(.087,.105,.073,skin,head,0,-.013,.045);
-  oval(.027,.030,.036,skin,head,0,-.015,.114);
-  for(const side of [-1,1]){oval(.018,.03,.022,skin,head,side*.099,-.006,.008);oval(.009,.012,.006,black,head,side*.043,.022,.108);}
-  const hat=mesh(new THREE.SphereGeometry(.113,20,12,0,Math.PI*2,0,Math.PI/2),cap,head);hat.scale.set(1,.57,1);hat.position.set(0,.071,0);
-  const brim=oval(.108,.012,.09,cap,head,0,.073,.09);brim.rotation.x=.06;
-  // Backpack has integrated pockets, a bedroll, and visible shoulder straps.
-  oval(.198,.26,.13,pack,torso,0,.27,-.18);
-  oval(.164,.16,.045,packDark,torso,0,.22,-.294);
-  oval(.15,.057,.042,pack,torso,0,.40,-.278);
-  const roll=mesh(new THREE.CylinderGeometry(.068,.068,.36,14),strap,torso);roll.rotation.z=Math.PI/2;roll.position.set(0,.025,-.195);
+  const torso=new THREE.Group();
+  function pad(w,h,d,r,m,parent,x,y,z){
+    const o=mesh(paddedBox(w,h,d,r),m,parent);
+    o.position.set(x,y,z);
+    return o;
+  }
+  function trim(points,r,m,parent){
+    const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    return mesh(new THREE.TubeGeometry(path,points.length*3,r,6,false),m,parent);
+  }
+  oval(.18,.103,.121,pants,torso,0,-.012,0);
+  const shell=mesh(profileGeometry([[.151,-.042],[.192,-.033],[.19,.025],[.187,.047],
+    [.162,.09],[.176,.19],[.19,.31],[.205,.39],[.187,.43],[.12,.466],[.084,.47]]),jacket,torso);
+  shell.scale.z=.74;
+  for(const side of [-1,1])oval(.077,.082,.077,jacket,torso,side*.203,.40,.01);
+  oval(.07,.064,.068,skin,torso,0,.475,.024);
+  oval(.121,.051,.106,cuff,torso,0,.454,0);
+  trim([[0,-.026,.142],[0,.10,.123],[0,.38,.152],[0,.47,.097]],.006,cuff,torso);
+  pad(.018,.036,.013,.004,black,torso,0,.399,.15);
+
+  const head=new THREE.Group();
+  head.position.set(0,.58,.035);
+  torso.add(head);
+  const face=mesh(profileGeometry([[.01,-.119],[.055,-.112],[.082,-.087],[.1,-.045],
+    [.108,.0],[.108,.056],[.084,.103],[.005,.125]],20),skin,head);
+  face.position.z=.017;
+  oval(.117,.108,.106,hair,head,0,.018,-.028);
+  oval(.02,.022,.024,skin,head,0,-.021,.122);
   for(const side of [-1,1]){
-    const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(side*.14,.43,-.18),new THREE.Vector3(side*.17,.46,.02),new THREE.Vector3(side*.14,.34,.152),new THREE.Vector3(side*.11,.07,.12)]);
-    mesh(new THREE.TubeGeometry(curve,20,.014,7,false),packDark,torso);
-    const band=mesh(new THREE.CylinderGeometry(.007,.007,.135,6),strap,torso);band.position.set(side*.08,.025,-.258);band.rotation.z=Math.PI/2;
+    oval(.026,.042,.031,skin,head,side*.106,-.023,.003);
+    oval(.023,.048,.038,hair,head,side*.091,.03,.043);
+    oval(.011,.014,.008,black,head,side*.041,.004,.117);
+    trim([[side*.025,.032,.122],[side*.043,.035,.118],[side*.063,.03,.108]],.005,hair,head);
   }
-  const thighs=[link(.086,.070,pants),link(.086,.070,pants)],shins=[link(.069,.047,pants),link(.069,.047,pants)],knees=[oval(.071,.072,.070,pants),oval(.071,.072,.070,pants)];
+  trim([[-.026,-.054,.109],[0,-.061,.111],[.026,-.054,.109]],.003,hair,head);
+
+  // High orange crown, curved visor and the adjustment opening at the back.
+  const crown=mesh(profileGeometry([[.122,.028],[.13,.035],[.131,.063],[.125,.096],
+    [.107,.122],[.077,.145],[.04,.157],[0,.161]],24),cap,head);
+  crown.scale.z=1.08;
+  oval(.015,.009,.015,cap,head,0,.162,0);
+  oval(.045,.029,.012,hair,head,0,.057,-.135);
+  pad(.095,.016,.012,.005,cap,head,0,.037,-.142);
+  const visor=oval(.123,.011,.101,cap,head,0,.063,.13);
+  visor.rotation.x=-.20;
+
+  // Olive canvas rucksack, with two leather closures and an outer pocket.
+  const bag=new THREE.Group();
+  bag.position.set(0,.274,-.216);
+  torso.add(bag);
+  pad(.366,.46,.208,.047,pack,bag,0,0,0);
+  pad(.38,.123,.235,.04,flap,bag,0,.18,-.006);
+  pad(.237,.19,.076,.023,pack,bag,0,-.079,-.122);
+  pad(.244,.054,.084,.016,flap,bag,0,-.004,-.132);
+  pad(.034,.022,.014,.004,leather,bag,0,-.032,-.176);
+  for(const side of [-1,1]){
+    const x=side*.079;
+    pad(.033,.131,.015,.004,leather,bag,x,.095,-.123);
+    pad(.048,.033,.025,.006,boot,bag,x,.101,-.133);
+    pad(.035,.014,.01,.004,leather,bag,x,.101,-.147);
+    trim([[side*.147,.43,-.163],[side*.155,.466,-.018],[side*.15,.408,.109],
+      [side*.116,.25,.108],[side*.14,.083,.075],[side*.174,.064,-.04],[side*.143,.08,-.14]],.022,packDark,torso);
+    pad(.114,.158,.137,.022,packDark,bag,side*.205,-.093,-.012);
+    pad(.118,.03,.142,.012,flap,bag,side*.205,-.02,-.012);
+  }
+  const bottle=mesh(profileGeometry([[.042,-.072],[.046,-.068],[.046,.053],
+    [.024,.076],[.024,.093],[0,.094]],12),mat('#6ad8ff'),bag);
+  bottle.position.set(-.203,.008,-.015);
+  const lid=mesh(new THREE.CylinderGeometry(.029,.029,.027,12),mat('#328dda'),bag);
+  lid.position.set(-.203,.107,-.015);
+
+  // A light gray sleeping mat and two charcoal retaining straps.
+  const matEdge=mat('#9496a4'),matFoam=mat('#dbdce3'),binding=mat('#414353');
+  function rollPart(x,r,width,m){
+    const part=mesh(new THREE.CylinderGeometry(r,r,width,20),m,bag);
+    part.rotation.z=Math.PI/2;
+    part.position.set(x,-.262,-.047);
+  }
+  rollPart(0,.069,.398,matFoam);
+  for(const side of [-1,1]){
+    rollPart(side*.091,.072,.032,binding);
+    rollPart(side*.2,.046,.003,matEdge);
+    rollPart(side*.202,.034,.003,matFoam);
+  }
+  const fabric=mat('#ffffff');
+  fabric.vertexColors=true;
+  mesh(combineOutfit(torso,geometries),fabric,torso).name='Hiking outfit';
+  group.add(torso);
+  const thighs=[link(.092,.074,pants),link(.092,.074,pants)],shins=[link(.074,.058,pants),link(.074,.058,pants)],knees=[oval(.076,.077,.076,pants),oval(.076,.077,.076,pants)];
   const boots=[],hands=[],uppers=[],lowers=[],elbows=[];
   for(let i=0;i<2;i++){
     const foot=new THREE.Group();group.add(foot);boots.push(foot);
-    const upper=mesh(bootGeometry(),boot,foot);upper.position.y=-.095;
-    const tread=mesh(bootGeometry(.28),sole,foot);tread.name='Boot sole';tread.position.y=-.099;
-    for(let j=0;j<3;j++){const lace=mesh(new THREE.CylinderGeometry(.005,.005,.070,5),strap,foot);lace.rotation.z=Math.PI/2;lace.position.set(0,.025-j*.011,.027+j*.022);}
-    elbows.push(oval(.058,.058,.058,jacketLight));uppers.push(link(.072,.058,jacket));lowers.push(link(.058,.041,jacketLight));
+    const upper=mesh(bootGeometry(false),boot,foot);upper.position.y=-.099;
+    const ankle=mesh(new THREE.CylinderGeometry(.063,.066,.062,12),boot,foot);
+    ankle.position.set(0,.027,-.006);
+    // Cuffs follow each shin while the boots pitch independently on the slope.
+    const trouserCuff=mesh(new THREE.CylinderGeometry(.067,.066,.125,12),pants,shins[i]);
+    trouserCuff.position.y=-.345;
+    const tread=mesh(bootGeometry(true),sole,foot);tread.name='Boot sole';tread.position.y=-.099;
+    for(let j=0;j<3;j++){
+      const y=.062-j*.011,z=.06+j*.022;
+      trim([[-.043,y-.019,z],[0,y,z],[.043,y-.019,z]],.0045,hair,foot);
+    }
+    elbows.push(oval(.058,.058,.058,jacketLight));uppers.push(link(.075,.062,jacket));lowers.push(link(.062,.044,jacket));
     const hand=new THREE.Group();
     hand.name=i===0?'Right hand':'Left hand';
     group.add(hand);
     hands.push(hand);
-    oval(.042,.061,.035,skin,hand);
+    oval(.045,.062,.043,skin,hand);
+    oval(.022,.039,.019,skin,hand,i===0 ? .025 : -.025,-.003,.028);
+    const sleeve=mesh(new THREE.CylinderGeometry(.05,.05,.105,12),cuff,lowers[i]);
+    sleeve.position.y=-.46;
   }
   // The grip shares the wrist transform, without inheriting the palm's oval scale.
   const flashlight=new THREE.Group();
@@ -206,10 +354,11 @@ export function createHiker(parent){
     pose.legs.forEach((leg,i)=>{const local=p=>{const dx=p.x-pose.position.x,dz=p.z-pose.position.z,c=Math.cos(pose.heading),s=Math.sin(pose.heading);return v((dx*c-dz*s)/size,(p.y-pose.position.y)/size,(dx*s+dz*c)/size);};const hip=local(leg.hip),knee=local(leg.knee),ankle=local(leg.ankle);segment(thighs[i],hip,knee);segment(shins[i],knee,ankle);knees[i].position.set(knee.x,knee.y,knee.z);boots[i].position.set(ankle.x,ankle.y,ankle.z);boots[i].rotation.set(pose.feet[i].pitch,pose.feet[i].yaw-pose.heading,0,'YXZ');});
     pose.arms.forEach((arm,i)=>{
       const gripAmount=i===0 ? nightLevel : 0;
-      const swing=THREE.MathUtils.lerp(arm.swing,.25+.25*arm.swing,gripAmount);
-      const forearm=THREE.MathUtils.lerp(arm.swing+arm.bend,1.58+.15*arm.swing,gripAmount);
-      const side=i===0?-1:1,s=v(side*.212,.405,.012),elbow=v(side*.235,s.y-.235*Math.cos(swing),s.z+.235*Math.sin(swing));
-      const wrist=v(side*.225,elbow.y-.215*Math.cos(forearm),elbow.z+.215*Math.sin(forearm));
+      const freeSwing=1.3*arm.swing-.12;
+      const swing=THREE.MathUtils.lerp(freeSwing,.25+.25*arm.swing,gripAmount);
+      const forearm=THREE.MathUtils.lerp(freeSwing+.78*arm.bend,1.58+.15*arm.swing,gripAmount);
+      const side=i===0?-1:1,s=v(side*.212,.405,.012),elbow=v(side*.248,s.y-.235*Math.cos(swing),s.z+.235*Math.sin(swing));
+      const wrist=v(side*.24,elbow.y-.215*Math.cos(forearm),elbow.z+.215*Math.sin(forearm));
       const transform=p=>{const a=new THREE.Vector3(p.x,p.y,p.z).applyMatrix4(torso.matrix);return v(a.x,a.y,a.z);};
       const joint=transform(elbow);elbows[i].position.set(joint.x,joint.y,joint.z);segment(uppers[i],transform(s),joint);segment(lowers[i],transform(elbow),transform(wrist));const hand=transform(wrist);hands[i].position.set(hand.x,hand.y-.025,hand.z);
       if(gripAmount>0){
