@@ -31,7 +31,7 @@ beforeEach(()=>{
 });
 afterEach(()=>{vi.unstubAllGlobals();});
 async function ready(){await waitFor(()=>expect(document.querySelector('#loading-status').hidden).toBe(true));expect(gpu.active.size).toBe(1);}
-function frame(){const pending=[...frames.values()];frames.clear();for(const callback of pending)callback(performance.now()+16);}
+function frame(now=performance.now()+16){const pending=[...frames.values()];frames.clear();for(const callback of pending)callback(now);}
 function pageEvent(type,persisted){const event=new Event(type);Object.defineProperty(event,'persisted',{value:persisted});fireEvent(window,event);}
 
 test('The Astro homepage owns one scene and navigation does not replace its resources',async()=>{
@@ -49,6 +49,7 @@ test('navigation and theme changes made during loading reach the real scene',asy
   await ready();frame();
   const hiker=gpu.lastScene.getObjectByName('Uphill hiker'),position=sampleTrail(.48);
   expect(hiker.position.x).toBeCloseTo(position.x,5);expect(hiker.position.z).toBeCloseTo(position.z,5);
+  frame(performance.now()+2100);
   expect(gpu.lastScene.fog.color.getHexString()).toBe('163337');
   view.unmount();expect(gpu.active.size).toBe(0);
 });
@@ -108,6 +109,168 @@ test('the tent at Base camp stays clear of tree trunks and branches', async () =
   }
 });
 
+function sceneClock() {
+  let now = Math.ceil(performance.now());
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  frame(now);
+  return ms => {
+    // The scene caps each simulation step at 50 ms.
+    const end = now + ms;
+    while (now < end) {
+      now = Math.min(now + 50, end);
+      frame(now);
+    }
+  };
+}
+
+test('the campfire stays grounded and its flames and light respect motion controls', async () => {
+  mount();
+  await ready();
+  const advance = sceneClock();
+  const scene = gpu.lastScene;
+  scene.updateMatrixWorld(true);
+  const pit = scene.getObjectByName('Base camp fire');
+  expect(pit).toBeDefined();
+  const center = pit.getWorldPosition(new Vector3());
+  const down = new Raycaster(center.clone().add(new Vector3(0, 1, 0)), new Vector3(0, -1, 0));
+  expect(down.intersectObject(scene.getObjectByName('Mountain surface'))[0].point.y).toBeCloseTo(center.y, 4);
+
+  const flames = pit.getObjectByName('Flames');
+  const light = pit.getObjectByProperty('isPointLight', true);
+  const snapshot = () => [flames.material.uniforms.time.value, light.intensity];
+  expect(flames.visible).toBe(false);
+  expect(light.intensity).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to night' }));
+  advance(2000);
+  expect(flames.visible).toBe(true);
+  expect(light.intensity).toBeGreaterThan(0);
+  const initial = snapshot();
+  advance(50);
+  const burning = snapshot();
+  expect(burning[0]).toBeGreaterThan(initial[0]);
+  expect(burning[1]).not.toBe(initial[1]);
+  fireEvent.click(screen.getByRole('button', { name: 'Pause ambient motion' }));
+  advance(50);
+  expect(snapshot()).toEqual(burning);
+  fireEvent.click(screen.getByRole('button', { name: 'Resume ambient motion' }));
+  setReducedMotion(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to day' }));
+  advance(50);
+  expect(flames.visible).toBe(false);
+  expect(light.intensity).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to night' }));
+  advance(50);
+  expect(snapshot()).toEqual(burning);
+});
+
+test('campfire fades in and out over two seconds and reverses from its current strength', async () => {
+  mount();
+  await ready();
+  const advance = sceneClock();
+  const pit = gpu.lastScene.getObjectByName('Base camp fire');
+  const flames = pit.getObjectByName('Flames');
+  const light = pit.getObjectByProperty('isPointLight', true);
+  const strength = () => flames.material.uniforms.strength.value;
+  const toggle = theme => fireEvent.click(screen.getByRole('button', { name: 'Switch to ' + theme }));
+  toggle('night');
+  advance(1000);
+  expect(strength()).toBeCloseTo(.5);
+  expect(light.intensity).toBeGreaterThan(.8);
+  expect(light.intensity).toBeLessThan(1.2);
+  advance(1000);
+  expect(strength()).toBe(1);
+  toggle('day');
+  advance(1000);
+  expect(strength()).toBeCloseTo(.5);
+  expect(flames.visible).toBe(true);
+  toggle('night');
+  advance(50);
+  expect(strength()).toBeGreaterThan(.5);
+  expect(strength()).toBeLessThan(.55);
+  toggle('day');
+  advance(1050);
+  expect(strength()).toBe(0);
+  expect(flames.visible).toBe(false);
+  expect(light.intensity).toBe(0);
+});
+
+test('the sky, mountain and lights share the fire fade through a reversal', async () => {
+  mount();
+  await ready();
+  const advance = sceneClock();
+  const scene = gpu.lastScene;
+  const sky = () => Number(document.documentElement.style.getPropertyValue('--night'));
+  const sun = scene.getObjectByProperty('isDirectionalLight', true);
+  const fire = scene.getObjectByName('Flames').material.uniforms.strength;
+  const toggle = theme => fireEvent.click(screen.getByRole('button', { name: 'Switch to ' + theme }));
+  toggle('night');
+  advance(1000);
+  expect(sky()).toBeCloseTo(.5);
+  expect(fire.value).toBeCloseTo(sky());
+  expect(sun.intensity).toBeCloseTo((2.15 + .72) / 2);
+  expect(scene.fog.color.getHexString()).not.toBe('163337');
+  expect(scene.fog.color.getHexString()).not.toBe('e6f0e8');
+  expect(scene.getObjectByProperty('isSpotLight', true).intensity).toBeCloseTo(3.5);
+  toggle('day');
+  advance(50);
+  expect(sky()).toBeLessThan(.5);
+  expect(sky()).toBeGreaterThan(.45);
+  expect(fire.value).toBeCloseTo(sky());
+  advance(950);
+  expect(sky()).toBe(0);
+  expect(scene.fog.color.getHexString()).toBe('e6f0e8');
+  expect(sun.intensity).toBeCloseTo(2.15);
+  toggle('night');
+  advance(400);
+  setReducedMotion(true);
+  expect(sky()).toBe(1);
+  expect(scene.fog.color.getHexString()).toBe('163337');
+  expect(fire.value).toBe(1);
+});
+
+test('the fallback sky fades without WebGL and stops when the page unmounts', () => {
+  window.history.replaceState({}, '', '/?view=lite');
+  const view = mount();
+  const advance = sceneClock();
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to night' }));
+  advance(1000);
+  expect(Number(document.documentElement.style.getPropertyValue('--night'))).toBeCloseTo(.5);
+  view.unmount();
+  expect(frames.size).toBe(0);
+  expect(document.documentElement.style.getPropertyValue('--night')).toBe('');
+});
+
+test('the night flashlight follows the hand and lights the way ahead', async () => {
+  localStorage.setItem('ascent-theme', 'night');
+  mount();
+  await ready();
+  const advance = sceneClock();
+  const hiker = gpu.lastScene.getObjectByName('Uphill hiker');
+  const hand = hiker.getObjectByName('Right hand');
+  const flashlight = hiker.getObjectByName('Flashlight');
+  expect(flashlight).toBeDefined();
+  const light = flashlight.getObjectByProperty('isSpotLight', true);
+  expect(light.intensity).toBeGreaterThan(0);
+  const position = object => object.getWorldPosition(new Vector3());
+  const start = position(light);
+  for (const chapter of ['Base camp', 'The story', 'Beyond work', 'The next chapter']) {
+    fireEvent.click(screen.getByRole('button', { name: 'Explore ' + chapter }));
+    frame();
+    gpu.lastScene.updateMatrixWorld(true);
+    expect(position(flashlight).distanceTo(position(hand))).toBeLessThan(.01);
+    const direction = position(light.target).sub(position(light)).normalize();
+    expect(direction.dot(hiker.getWorldDirection(new Vector3()))).toBeGreaterThan(.5);
+    expect(direction.y).toBeLessThan(0);
+  }
+  expect(position(light).distanceTo(start)).toBeGreaterThan(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to day' }));
+  advance(1000);
+  expect(light.intensity).toBeCloseTo(3.5);
+  advance(1000);
+  expect(light.intensity).toBe(0);
+  expect(hiker.getObjectByName('Flashlight')).toBeUndefined();
+});
+
 test('the cabin doorway fits the hiker and the walls leave the trail clear', async () => {
   mount();
   await ready();
@@ -154,6 +317,14 @@ test('the Beyond work camera has a clear view of the deck and angled telescope',
   const hiker = new Box3().setFromObject(scene.getObjectByName('Uphill hiker'), true);
   const hikerHeight = hiker.max.y - hiker.min.y;
   const deck = scene.getObjectByName('Observatory deck');
+  const { width, depth } = deck.geometry.parameters;
+  for (let i = 0; i <= 1000; i++) {
+    const { x, y, z } = sampleTrail(i / 1000);
+    const local = deck.worldToLocal(new Vector3(x, y, z));
+    const dx = Math.max(0, Math.abs(local.x) - width / 2);
+    const dz = Math.max(0, Math.abs(local.z) - depth / 2);
+    expect(Math.hypot(dx, dz), `Deck crosses trail at ${i / 10}%`).toBeGreaterThan(.44);
+  }
   const floor = deck.localToWorld(new Vector3(0, .088, 0));
   expect(lens.distanceTo(eye)).toBeGreaterThan(1);
   expect(lens.distanceTo(eye)).toBeLessThan(hikerHeight * .85);
@@ -161,6 +332,49 @@ test('the Beyond work camera has a clear view of the deck and angled telescope',
   expect(eye.y - floor.y).toBeLessThan(hikerHeight * .95);
   for (let i = 0; i <= 8; i++) expectClear(eye.clone().lerp(lens, i / 8));
   for (const x of [-.7, 0, .7]) expectClear(deck.localToWorld(new Vector3(x, .06, .45)));
+});
+
+test.each([
+  [1000, 600],
+  [495, 450],
+  [720, 900],
+])('the observatory stays clear of the hiker throughout the approach at %i × %i', async (width, height) => {
+  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(() => new DOMRect(0, 0, width, height));
+  setReducedMotion(true);
+  mount();
+  await ready();
+  const slider = screen.getByRole('slider');
+  const point = new Vector3();
+  function projectedBounds(group) {
+    const bounds = new Box3();
+    group.traverse(object => {
+      if (!object.isMesh) return;
+      const vertices = object.geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        point.fromBufferAttribute(vertices, i).applyMatrix4(object.matrixWorld).project(gpu.camera);
+        bounds.expandByPoint(point);
+      }
+    });
+    return bounds;
+  }
+  frame();
+  const trees = gpu.lastScene.getObjectsByProperty('isInstancedMesh', true).filter(mesh =>
+    ['CylinderGeometry', 'ConeGeometry'].includes(mesh.geometry.type));
+  const walker = gpu.lastScene.getObjectByName('Uphill hiker');
+  for (let value = 600; value <= 730; value++) {
+    fireEvent.input(slider, { target: { value } });
+    frame();
+    gpu.lastScene.updateMatrixWorld(true);
+    const hiker = projectedBounds(walker);
+    for (const height of [.1, .65, 1.15]) {
+      const direction = walker.position.clone().add(new Vector3(0, height, 0)).sub(gpu.camera.position);
+      const ray = new Raycaster(gpu.camera.position, direction.clone().normalize(), 0, direction.length());
+      expect(ray.intersectObjects(trees, false), `Tree hides hiker at ${value / 10}%`).toHaveLength(0);
+    }
+    const lookout = projectedBounds(gpu.lastScene.getObjectByName('Observatory deck').parent);
+    expect(Math.max(hiker.min.y - lookout.max.y, hiker.min.x - lookout.max.x,
+      lookout.min.x - hiker.max.x), `Hiker obscured at ${value / 10}%`).toBeGreaterThan(0);
+  }
 });
 
 test('on a narrow screen the neighboring label stays clear of Beyond work', async () => {
